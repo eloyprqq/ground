@@ -397,8 +397,8 @@ function cleanBuff(raw) {
   for (const c of CHARS) {
     const b = raw[c.id];
     if (!b || typeof b !== 'object') continue;
-    const atk = clamp(b.atk | 0, 0, 50);
-    const hp = clamp(b.hp | 0, 0, 5);
+    const atk = clamp(b.atk | 0, 0, 100);
+    const hp = clamp(b.hp | 0, 0, 20);
     if (atk || hp) out[c.id] = {atk, hp};
   }
   return out;
@@ -421,9 +421,10 @@ const BUFF_MACHINES = {
   high: {
     cost:20,
     rows:[
-      {name:'꽝', p:0.30, atk:0, hp:0},
-      {name:'전설', p:0.20, atk:50, hp:5},
-      {name:'신화', p:0.50, atk:25, hp:3}
+      {name:'꽝', p:300, atk:0, hp:0},
+      {name:'전설', p:200, atk:50, hp:5},
+      {name:'신화', p:499, atk:25, hp:3},
+      {name:'울트라', p:1, atk:100, hp:20}
     ]
   }
 };
@@ -437,7 +438,7 @@ function pullBuff(kind) {
     buffPull.msg = '코인 ' + machine.cost + ', PP ' + machine.cost + '이 필요합니다';
     return;
   }
-  const roll = Math.random();
+  const roll = machine.cost > 10 ? Math.floor(Math.random() * 1000) : Math.random();
   let tier = machine.rows[machine.rows.length - 1], acc = 0;
   for (const row of machine.rows) { acc += row.p; if (roll < acc) { tier = row; break; } }
   const miss = tier.atk === 0 && tier.hp === 0;
@@ -472,7 +473,7 @@ function drawBuffMachine() {
   const by = Math.max(36, Math.round(H * 0.12));
   const wy = by + 44;
   const wh = 112;
-  const pickY = wy + wh + 78;
+  const pickY = wy + wh + 96;
   const btnY = pickY + 5 * 30 + 12;
   const plateH = btnY + 88 + (buffPull.msg ? 22 : 0) - (by - 16);
   ctx.fillStyle = 'rgba(16,18,22,.92)';
@@ -500,7 +501,8 @@ function drawBuffMachine() {
   const faceColor = !spinning && buffPull.result ? (buffPull.result.miss ? '#8d8a82' : '#e23b3b') : '#eceae4';
   text(face, bx + 24, wy + 74, 16, faceColor);
   text('희귀 70  +5% +1      영웅 30  +10% +2', bx, wy + wh + 12, 13, '#8d8a82');
-  text('꽝 30    전설 20  +50% +5    신화 50  +25% +3', bx, wy + wh + 32, 13, '#8d8a82');
+  text('꽝 30    전설 20  +50% +5    신화 49.9  +25% +3', bx, wy + wh + 32, 13, '#8d8a82');
+  text('울트라 0.1    공격 +100%    체력 +20', bx, wy + wh + 52, 13, '#e23b3b');
   text('붙일 영웅', bx, pickY - 20, 13, '#8d8a82');
   CHARS.forEach((c, i) => {
     const col = i < 5 ? 0 : 1;
@@ -1060,11 +1062,11 @@ function creditFighter(src) {
 }
 function atkOf(src) {
   const f = creditFighter(src);
-  return f ? clamp(f.atkP || 0, 0, 50) : 0;
+  return f ? clamp(f.atkP || 0, 0, 100) : 0;
 }
 function applyPower(f, atk, hp) {
-  f.atkP = clamp(atk | 0, 0, 50);
-  f.hpP = clamp(hp | 0, 0, 5);
+  f.atkP = clamp(atk | 0, 0, 100);
+  f.hpP = clamp(hp | 0, 0, 20);
   f.maxHp = 20 + f.hpP;
   f.hp = f.maxHp;
 }
@@ -5005,6 +5007,7 @@ function frameMenu() {
         ['계정', '승리하면 코인 4~7, PP 4~7. 30%는 둘 다. 영웅 창에서 상승'],
         ['연동', '코드를 저장하면, 로그인 없이 그 코드로 같은 계정에 들어간다'],
         ['배프', '메인. 고른 영웅. 희귀·영웅 10, 전설·신화 20. 새 결과가 이전 것을 바꿈'],
+        ['울트라', '전설·신화 0.1%. 공격 +100%, 체력 +20. AI는 없음'],
         ['AI 배프', '대전 AI. 50%는 없음. 나머지는 희귀, 영웅, 전설 중 하나'],
         ['교환', '10 코인으로 5 PP. 10 PP로 5 코인']
       ]]
