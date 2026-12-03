@@ -433,8 +433,6 @@ function pullBuff(kind) {
   if (!machine || buffPull.spin > 0) return;
   if (!acct.user || !acct.ready) { buffPull.msg = '로그인이 필요합니다'; return; }
   const hero = charOf(buffPull.hero || S.me || 'charger');
-  const cur = myBuff(hero.id);
-  if (cur.atk >= 50 && cur.hp >= 5) { buffPull.msg = '이 영웅의 배프는 최대입니다'; return; }
   if ((acct.coin | 0) < machine.cost || (acct.pp | 0) < machine.cost) {
     buffPull.msg = '코인 ' + machine.cost + ', PP ' + machine.cost + '이 필요합니다';
     return;
@@ -442,18 +440,11 @@ function pullBuff(kind) {
   const roll = Math.random();
   let tier = machine.rows[machine.rows.length - 1], acc = 0;
   for (const row of machine.rows) { acc += row.p; if (roll < acc) { tier = row; break; } }
-  const atkGain = Math.max(0, Math.min(tier.atk, 50 - cur.atk));
-  const hpGain = Math.max(0, Math.min(tier.hp, 5 - cur.hp));
   const miss = tier.atk === 0 && tier.hp === 0;
   acct.coin -= machine.cost;
   acct.pp -= machine.cost;
-  if (!miss && (atkGain || hpGain)) {
-    acct.buff = Object.assign({}, cleanBuff(acct.buff), {[hero.id]:{atk:cur.atk + atkGain, hp:cur.hp + hpGain}});
-  }
-  const bits = [];
-  if (atkGain) bits.push('공격 +' + atkGain + '%');
-  if (hpGain) bits.push('체력 +' + hpGain);
-  buffPull.result = {hero, name: miss ? '꽝' : tier.name, line: miss ? '' : bits.join('   '), miss};
+  if (!miss) acct.buff = Object.assign({}, cleanBuff(acct.buff), {[hero.id]:{atk:tier.atk, hp:tier.hp}});
+  buffPull.result = {hero, name: miss ? '꽝' : tier.name, line: miss ? '' : ('공격 +' + tier.atk + '%   체력 +' + tier.hp), miss};
   buffPull.msg = '';
   buffPull.reel = kind;
   buffPull.spin = 1.15;
@@ -499,7 +490,6 @@ function drawBuffMachine() {
   const hero = charOf(buffPull.hero || S.me || 'charger');
   const cur = myBuff(hero.id);
   const spinning = buffPull.spin > 0;
-  const full = cur.atk >= 50 && cur.hp >= 5;
   ctx.fillStyle = hero.color;
   ctx.beginPath();
   ctx.arc(bx + 28, wy + 28, 4, 0, Math.PI * 2);
@@ -519,9 +509,9 @@ function drawBuffMachine() {
     const mark = (b.atk || b.hp) ? ('   +' + b.atk + '% +' + b.hp) : '';
     button(bx + col * 210, pickY + row * 30, 200, 26, c.name + mark, () => { buffPull.hero = c.id; buffPull.result = null; buffPull.msg = ''; }, {on:!spinning && hero.id === c.id, off:spinning, fs:13});
   });
-  const ready = !!(acct.user && acct.ready && !spinning && !full);
+  const ready = !!(acct.user && acct.ready && !spinning);
   const can = (cost) => ready && (acct.coin | 0) >= cost && (acct.pp | 0) >= cost;
-  const label = (cost, name) => !acct.user ? '로그인' : spinning ? '뽑는 중' : full ? '배프 최대' : (name + '    ' + cost + '코인  ' + cost + 'PP');
+  const label = (cost, name) => !acct.user ? '로그인' : spinning ? '뽑는 중' : (name + '    ' + cost + '코인  ' + cost + 'PP');
   ctx.fillStyle = can(10) ? '#1a1c22' : '#16181d';
   ctx.fillRect(bx, btnY, bw, 36);
   button(bx, btnY, bw, 36, label(10, '희귀 · 영웅'), () => pullBuff('low'), {off:!can(10), fs:15});
@@ -5007,7 +4997,7 @@ function frameMenu() {
       ['계정', [
         ['계정', '승리하면 코인 4~7, PP 4~7. 30%는 둘 다. 영웅 창에서 상승'],
         ['연동', '코드를 저장하면, 로그인 없이 그 코드로 같은 계정에 들어간다'],
-        ['배프', '메인. 고른 영웅. 희귀·영웅 10, 전설·신화 20. 공격 +50%, 체력 +5'],
+        ['배프', '메인. 고른 영웅. 희귀·영웅 10, 전설·신화 20. 새 결과가 이전 것을 바꿈'],
         ['교환', '10 코인으로 5 PP. 10 PP로 5 코인']
       ]]
     ];
