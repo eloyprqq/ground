@@ -411,32 +411,125 @@ function seatPower(char) {
   return {lv:acct.rise[char || 'charger'] || 0, atk:b.atk, hpB:b.hp};
 }
 const BUFF_ROLL = [
-  {name:'희귀', p:0.62, atk:5, hp:1},
-  {name:'에픽', p:0.25, atk:10, hp:2},
-  {name:'전설', p:0.10, atk:15, hp:3},
-  {name:'신화', p:0.03, atk:25, hp:4}
+  {name:'전설', p:0.80, atk:15, hp:3},
+  {name:'신화', p:0.20, atk:25, hp:4}
 ];
-function pullBuff(id) {
-  if (!acct.user || !acct.ready) { acct.msg = '로그인이 필요합니다'; return; }
-  const cur = myBuff(id);
-  if (cur.atk >= 50 && cur.hp >= 5) { acct.msg = '이 영웅의 배프는 최대입니다'; return; }
-  if ((acct.coin | 0) < 30 || (acct.pp | 0) < 30) { acct.msg = '코인 30, PP 30이 필요합니다'; return; }
+const buffPull = {spin:0, show:null, result:null, msg:''};
+function buffOpen() {
+  return CHARS.filter(c => {
+    const b = myBuff(c.id);
+    return b.atk < 50 || b.hp < 5;
+  });
+}
+function pullBuff() {
+  if (buffPull.spin > 0) return;
+  if (!acct.user || !acct.ready) { buffPull.msg = '로그인이 필요합니다'; return; }
+  const pool = buffOpen();
+  if (!pool.length) { buffPull.msg = '모든 영웅의 배프가 최대입니다'; return; }
+  if ((acct.coin | 0) < 30 || (acct.pp | 0) < 30) { buffPull.msg = '코인 30, PP 30이 필요합니다'; return; }
+  const hero = pool[Math.floor(Math.random() * pool.length)];
   const roll = Math.random();
   let tier = BUFF_ROLL[BUFF_ROLL.length - 1], acc = 0;
   for (const row of BUFF_ROLL) { acc += row.p; if (roll < acc) { tier = row; break; } }
+  const cur = myBuff(hero.id);
   let stat = Math.random() < 0.5 ? 'atk' : 'hp';
   if (stat === 'atk' && cur.atk >= 50) stat = 'hp';
   if (stat === 'hp' && cur.hp >= 5) stat = 'atk';
   const next = {atk:cur.atk, hp:cur.hp};
   const gain = stat === 'atk' ? Math.min(tier.atk, 50 - cur.atk) : Math.min(tier.hp, 5 - cur.hp);
-  if (gain <= 0) { acct.msg = '이 영웅의 배프는 최대입니다'; return; }
+  if (gain <= 0) { buffPull.msg = '모든 영웅의 배프가 최대입니다'; return; }
   if (stat === 'atk') next.atk += gain;
   else next.hp += gain;
   acct.coin -= 30;
   acct.pp -= 30;
-  acct.buff = Object.assign({}, cleanBuff(acct.buff), {[id]:next});
-  acct.msg = tier.name + '   ' + (stat === 'atk' ? ('공격 +' + gain + '%') : ('체력 +' + gain));
+  acct.buff = Object.assign({}, cleanBuff(acct.buff), {[hero.id]:next});
+  const line = stat === 'atk' ? ('공격 +' + gain + '%') : ('체력 +' + gain);
+  buffPull.result = {hero, tier, line};
+  buffPull.msg = '';
+  buffPull.spin = 1.15;
+  buffPull.show = CHARS[Math.floor(Math.random() * CHARS.length)];
   saveAccount();
+}
+function tickBuffPull(dt) {
+  if (!(buffPull.spin > 0)) return;
+  buffPull.spin -= dt;
+  if (buffPull.spin > 0) {
+    buffPull.show = CHARS[Math.floor(performance.now() / 70) % CHARS.length];
+    return;
+  }
+  buffPull.spin = 0;
+  if (!buffPull.result) return;
+  buffPull.show = buffPull.result.hero;
+  buffPull.msg = buffPull.result.tier.name + '   ' + buffPull.result.hero.name + '   ' + buffPull.result.line;
+  sfx('heal');
+}
+function drawBuffMachine() {
+  const x = mx();
+  const bw = 340;
+  const bx = Math.min(W - bw - 36, Math.max(x + 320, Math.round(W * 0.48)));
+  const by = Math.max(48, Math.round(H * 0.16));
+  const plateH = 128 + 48 + 34 + 40 + (buffPull.msg ? 108 : 86) + 22 + 5 * 20 + 16;
+  ctx.fillStyle = 'rgba(16,18,22,.92)';
+  ctx.fillRect(bx - 18, by - 16, bw + 36, plateH);
+  text('배프 뽑기', bx, by, 22, '#eceae4');
+  ctx.fillStyle = '#e23b3b';
+  ctx.fillRect(bx, by + 30, 28, 3);
+  const wy = by + 48;
+  const wh = 128;
+  ctx.fillStyle = '#101216';
+  ctx.fillRect(bx, wy, bw, wh);
+  ctx.strokeStyle = '#2c2f36';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bx + 0.5, wy + 0.5, bw - 1, wh - 1);
+  ctx.fillStyle = '#e23b3b';
+  ctx.fillRect(bx, wy, bw, 3);
+  const spinning = buffPull.spin > 0;
+  const face = buffPull.show;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(bx + 12, wy + 14, bw - 24, wh - 24);
+  ctx.clip();
+  if (!face) {
+    text('전설  ·  신화', bx + 24, wy + 34, 22, '#eceae4');
+    text('영웅은 무작위로 붙습니다', bx + 24, wy + 70, 14, '#8d8a82');
+  } else {
+    const i = Math.max(0, CHARS.findIndex(c => c.id === face.id));
+    const row = [
+      CHARS[(i + CHARS.length - 1) % CHARS.length],
+      face,
+      CHARS[(i + 1) % CHARS.length]
+    ];
+    const slide = spinning ? ((performance.now() % 70) / 70) * 34 : 0;
+    row.forEach((c, n) => {
+      if (!spinning && n !== 1) return;
+      const yy = wy + 42 + (n - 1) * 34 - slide;
+      ctx.fillStyle = c.color;
+      ctx.beginPath();
+      ctx.arc(bx + 32, yy + 10, 4, 0, Math.PI * 2);
+      ctx.fill();
+      text(c.name, bx + 46, yy, n === 1 && !spinning ? 22 : 16, n === 1 ? '#ffffff' : '#5c5a55');
+    });
+  }
+  ctx.restore();
+  if (!spinning && buffPull.result) text(buffPull.result.tier.name + '   ' + buffPull.result.line, bx + 24, wy + wh - 26, 14, '#e23b3b');
+  text('전설 80     신화 20', bx, wy + wh + 12, 13, '#8d8a82');
+  const open = buffOpen();
+  const can = !!(acct.user && acct.ready && !spinning && open.length && (acct.coin | 0) >= 30 && (acct.pp | 0) >= 30);
+  const label = !acct.user ? '로그인' : spinning ? '뽑는 중' : !open.length ? '배프 최대' : '뽑기    30코인    30PP';
+  ctx.fillStyle = can ? '#1a1c22' : '#16181d';
+  ctx.fillRect(bx, wy + wh + 34, bw, 40);
+  button(bx, wy + wh + 34, bw, 40, label, () => pullBuff(), {off:!can, fs:15});
+  if (buffPull.msg) text(buffPull.msg, bx, wy + wh + 82, 14, '#eceae4');
+  const listY = wy + wh + (buffPull.msg ? 108 : 86);
+  text('보유', bx, listY, 13, '#8d8a82');
+  CHARS.forEach((c, i) => {
+    const col = i < 5 ? 0 : 1;
+    const row = i % 5;
+    const b = myBuff(c.id);
+    const on = !!(b.atk || b.hp);
+    text(c.name, bx + col * 176, listY + 22 + row * 20, 13, on ? '#eceae4' : '#5c5a55');
+    text(on ? ('+' + b.atk + '%   +' + b.hp) : '—', bx + col * 176 + 78, listY + 22 + row * 20, 13, on ? '#eceae4' : '#5c5a55');
+  });
 }
 function googleLogout() {
   acct.msg = '';
@@ -4863,6 +4956,7 @@ function frameMenu() {
     if (acct.user) button(x, H - 72, 160, 40, '로그아웃', () => googleLogout());
     else button(x, H - 72, 220, 40, acct.busy ? '로그인 중' : 'Google로 로그인', () => googleLogin(), {off:acct.busy});
     button(x + (acct.user ? 176 : 236), H - 72, 120, 40, sound ? '소리 켜짐' : '소리 꺼짐', toggleSound, {on:sound});
+    drawBuffMachine();
   } else if (S.screen === 'aimode') {
     showName(false);
     text('AI 대전', x, 88, 26, '#eceae4');
@@ -4914,7 +5008,7 @@ function frameMenu() {
       ['계정', [
         ['계정', '승리하면 코인 4~7, PP 4~7. 30%는 둘 다. 영웅 창에서 상승'],
         ['연동', '코드를 저장하면, 로그인 없이 그 코드로 같은 계정에 들어간다'],
-        ['배프', '영웅 창. 30코인 30PP. 공격 +50%까지, 체력 +5까지'],
+        ['배프', '메인 뽑기. 30코인 30PP. 전설·신화, 영웅 무작위'],
         ['교환', '10 코인으로 5 PP. 10 PP로 5 코인']
       ]]
     ];
@@ -4994,14 +5088,11 @@ function frameMenu() {
         upY = after + 24 + hLines.length * 20 + 12;
       }
       button(rx, upY, 220, 36, !acct.user ? '로그인' : maxed ? '최대' : ('코인 ' + cost + '   PP ' + cost), () => raiseChar(shown.id), {off:!acct.user || maxed || acct.coin < cost || acct.pp < cost});
+      if (acct.msg) text(acct.msg, rx, upY + 42, 13, '#e23b3b');
       const buff = myBuff(shown.id);
-      const buffFull = buff.atk >= 50 && buff.hp >= 5;
-      const buffY = upY + 52;
+      const buffY = upY + (acct.msg ? 66 : 50);
       text('배프', rx, buffY, 14, '#8d8a82');
       text('공격 +' + buff.atk + '%     체력 +' + buff.hp, rx + 72, buffY, 15, '#eceae4');
-      text('희귀 62   에픽 25   전설 10   신화 3', rx + 72, buffY + 22, 13, '#8d8a82');
-      button(rx, buffY + 46, 280, 36, !acct.user ? '로그인' : buffFull ? '배프 최대' : '배프   30코인   30PP', () => pullBuff(shown.id), {off:!acct.user || !acct.ready || buffFull || acct.coin < 30 || acct.pp < 30, fs:14});
-      if (acct.msg) text(acct.msg, rx, buffY + 90, 13, '#e23b3b');
       const feet = Math.min(H - 96, Math.max(420, H * 0.62));
       const fig = Math.min(250, H * 0.38);
       ctx.save();
@@ -5991,7 +6082,7 @@ function loop(now) {
   hits = [];
   watchGuestTaps();
   ctx.clearRect(0, 0, W, H);
-  if (S.screen === 'title') T += dt;
+  if (S.screen === 'title') { T += dt; tickBuffPull(dt); }
   if (S.screen === 'battle' && game) frameBattle(dt);
   else frameMenu();
   uiClick();
