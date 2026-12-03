@@ -5853,6 +5853,42 @@ function pumpInput() {
     if (net.inDirty && net.role === 'guest') pumpInput();
   });
 }
+function armGlide(e, was, grav) {
+  e._ax = e.x;
+  e._ay = e.y;
+  e._avx = e.dead ? 0 : (e.vx || 0);
+  e._avy = e.dead ? 0 : (e.vy || 0);
+  e._grav = e.dead ? 0 : (grav || 0);
+  e._at = performance.now();
+  if (!was) return;
+  if (Math.hypot((was.x || 0) - e.x, (was.y || 0) - e.y) > 3.2) return;
+  e.x = was.x;
+  e.y = was.y;
+}
+function stepGlide(e, dt) {
+  if (!e || e._ax == null) return false;
+  const age = Math.min(0.2, (performance.now() - (e._at || 0)) / 1000);
+  const grav = e._grav || 0;
+  const tx = e._ax + (e._avx || 0) * age;
+  let ty = e._ay;
+  let vy1 = e._avy || 0;
+  if (grav) {
+    const vy0 = e._avy || 0;
+    vy1 = Math.max(-16, vy0 - grav * age);
+    ty = e._ay + (vy0 + vy1) * 0.5 * age;
+    if (e.h && ty < 1) ty = 1;
+  }
+  const dx = tx - e.x, dy = ty - e.y;
+  const dist = Math.hypot(dx, dy);
+  const frame = Math.hypot(e._avx || 0, grav ? vy1 : 0) * dt + 0.05;
+  if (dist < frame || dist > 3.2) { e.x = tx; e.y = ty; }
+  else {
+    const k = 1 - Math.exp(-dt * 24);
+    e.x += dx * k;
+    e.y += dy * k;
+  }
+  return true;
+}
 function applySnap(s) {
   if (!s) return;
   if (s.t && net.snapT && s.t < net.snapT) return;
@@ -5863,6 +5899,10 @@ function applySnap(s) {
   const wasDead = !!(local && local.dead);
   const mineProjs = local ? projs.filter(p => p.life > 0 && (p.who === myId || (!p.who && p.owner === local.id))) : [];
   const prev = new Map(fighters.filter(f => f.owner !== myId).map(f => [f.id, {x:f.x, y:f.y}]));
+  const prevM = new Map(mobs.map(m => [m.id, {x:m.x, y:m.y}]));
+  const prevB = new Map(bosses.map(b => [b.id, {x:b.x, y:b.y}]));
+  const prevBall = game && game.ball ? {x:game.ball.x, y:game.ball.y} : null;
+  const prevProjs = projs.map(p => ({type:p.type, owner:p.owner || 0, x:p.x, y:p.y, _used:false}));
   const hydrate = o => Object.assign({dashT:0, pullT:0, cd:{l:0, r:0, ch:0}, iframe:0, jumps:0, wall:0, _pl:false, _pr:false, _pj:false, mem:{}, lastCombat:-9}, o);
   const nextFighters = (s.fighters || []).map(hydrate);
   if (local) {
@@ -5919,6 +5959,18 @@ function applySnap(s) {
   mobs = (s.mobs || []).map(hydrate);
   bosses = (s.bosses || []).map(hydrate);
   const remoteProjs = (s.projs || []).map(p => Object.assign({life:1, dmg:0, owner:-1, who:''}, p)).filter(p => !local || (p.who ? p.who !== myId : p.owner !== local.id));
+  if (net.role === 'guest') {
+    for (const p of remoteProjs) {
+      let best = null, bd = 1.8;
+      for (const o of prevProjs) {
+        if (o._used || o.type !== p.type || (o.owner || 0) !== (p.owner || 0)) continue;
+        const d = Math.hypot(o.x - p.x, o.y - p.y);
+        if (d < bd) { bd = d; best = o; }
+      }
+      if (best) best._used = true;
+      armGlide(p, best, p.grav || 0);
+    }
+  }
   projs = remoteProjs.concat(mineProjs);
   sums = (s.sums || []).map(o => Object.assign({kind:'sum', w:0.72, h:0.72, dead:false, vx:0, vy:0, maxHp:2, flash:0, iframe:0, hp:2}, o));
   zones = s.zones || [];
@@ -5950,16 +6002,16 @@ function applySnap(s) {
   }
   if (net.role === 'guest') {
     for (const f of fighters) {
-      if (!f || f.owner === myId || f.dead) continue;
-      const was = prev.get(f.id);
-      if (!was) continue;
-      const dx = was.x - f.x, dy = was.y - f.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 2) { f.x += dx * 0.2; f.y += dy * 0.2; }
+      if (!f || f.owner === myId) continue;
+      armGlide(f, prev.get(f.id), f.onGround ? 0 : 20);
     }
+    for (const m of mobs) if (m && !m.dead) armGlide(m, prevM.get(m.id), m.onGround ? 0 : 20);
+    for (const b of bosses) if (b && !b.dead) armGlide(b, prevB.get(b.id), b.onGround ? 0 : 20);
+    if (game && game.ball && !game.ball.holder) armGlide(game.ball, prevBall, 20);
     if (local && game && game.ball && game.ball.holder && game.ball.holder.id === local.id) game.ball.holder = local;
   }
   net.snapAge = 0;
+  net.snapAt = Date.now();
 }
 function exitRoom() {
   closeStream();
@@ -5990,20 +6042,35 @@ async function pollOnline() {
       const all = await fbReq('GET', '/rooms/' + net.code + '/in') || {};
       if (all && typeof all === 'object') Object.entries(all).forEach(([id, inp]) => acceptOne(id, inp));
     } else if (S.screen === 'battle' && net.role === 'guest') {
-      const room = await fbReq('GET', '/rooms/' + net.code);
-      if (!room || !room.host) { exitRoom(); return; }
-      net.room = room;
-      if (room.status !== 'play') {
-        net.playing = false;
-        net.holdLobby = false;
-        closeStream();
-        game = null;
-        S.pause = false;
-        S.screen = 'lobby';
-        return;
+      const fresh = net.snapAt && Date.now() - net.snapAt < 800;
+      if (fresh) {
+        const status = await fbReq('GET', '/rooms/' + net.code + '/status');
+        if (status !== 'play') {
+          if (!status) { exitRoom(); return; }
+          net.playing = false;
+          net.holdLobby = false;
+          closeStream();
+          game = null;
+          S.pause = false;
+          S.screen = 'lobby';
+          return;
+        }
+      } else {
+        const room = await fbReq('GET', '/rooms/' + net.code);
+        if (!room || !room.host) { exitRoom(); return; }
+        net.room = room;
+        if (room.status !== 'play') {
+          net.playing = false;
+          net.holdLobby = false;
+          closeStream();
+          game = null;
+          S.pause = false;
+          S.screen = 'lobby';
+          return;
+        }
+        const st = await fbReq('GET', '/rooms/' + net.code + '/state');
+        if (st) applySnap(st);
       }
-      const st = await fbReq('GET', '/rooms/' + net.code + '/state');
-      if (st) applySnap(st);
     }
   } catch (e) { fbFail(e); }
   finally { net.busy = false; }
@@ -6023,8 +6090,8 @@ function predict(dt) {
     }
   }
   for (const p of projs) {
-    if (p.type === 'gather' || (me && p.owner === me.id)) updateProj(p, dt);
-    else {
+    if (p.type === 'gather' || (me && (p.owner === me.id || p.who === myId))) updateProj(p, dt);
+    else if (!stepGlide(p, dt)) {
       if (p.grav) p.vy -= p.grav * dt;
       p.x += (p.vx || 0) * dt;
       p.y += (p.vy || 0) * dt;
@@ -6032,13 +6099,21 @@ function predict(dt) {
   }
   projs = projs.filter(p => p.life > 0 && p.y > -2 && p.y < BH + 4);
   for (const e of fighters) {
-    if (!e || e.dead || e.owner === myId) continue;
-    if (e.stopT > 0) { e.stopT = Math.max(0, e.stopT - dt); continue; }
+    if (!e || e.owner === myId) continue;
+    if (e.stopT > 0) e.stopT = Math.max(0, e.stopT - dt);
+    if (stepGlide(e, dt) || e.dead) continue;
     if (!e.onGround) e.vy = Math.max(-16, (e.vy || 0) - 20 * dt);
     e.x += (e.vx || 0) * dt;
     e.y += (e.vy || 0) * dt;
     if (e.y < 1) { e.y = 1; e.vy = 0; e.onGround = true; }
   }
+  for (const e of mobs) if (e && !e.dead) stepGlide(e, dt);
+  for (const e of bosses) if (e && !e.dead) stepGlide(e, dt);
+  if (game && game.ball && game.ball.holder && game.ball.holder !== me) {
+    const h = game.ball.holder;
+    game.ball.x = CXx(h);
+    game.ball.y = h.y + h.h * 0.7;
+  } else if (game && game.ball && !game.ball.holder) stepGlide(game.ball, dt);
   fx.forEach(f => f.life -= dt);
   fx = fx.filter(f => f.life > 0);
   nums.forEach(n => { n.y += (n.vy || 0) * dt; n.life -= dt; });
@@ -6088,7 +6163,7 @@ function loop(now) {
   if (net.role === 'guest' && S.screen === 'battle' && net.code) {
     net.inSend = (net.inSend || 0) + dt;
     const sig = (keys.KeyA || keys.ArrowLeft ? 'L' : '') + (keys.KeyD || keys.ArrowRight ? 'R' : '') + (keys.Space || keys.ArrowUp ? 'J' : '') + (mouse.l ? 'M' : '') + (mouse.r ? 'N' : '') + (keys.KeyF ? 'F' : '') + (keys.KeyQ ? 'Q' : '') + (keys.KeyE ? 'E' : '') + (keys.ShiftLeft || keys.ShiftRight ? 'S' : '');
-    if (net.inSend > 0.032 || sig !== net.inSig) {
+    if (net.inSend > 0.02 || sig !== net.inSig) {
       net.inSend = 0;
       net.inSig = sig;
       sendInput(camera());
