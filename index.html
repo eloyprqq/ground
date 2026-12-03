@@ -1068,6 +1068,12 @@ function applyPower(f, atk, hp) {
   f.maxHp = 20 + f.hpP;
   f.hp = f.maxHp;
 }
+function giveAiBuff(f) {
+  if (!f || !f.ai || Math.random() < 0.5) return;
+  const grades = [{atk:5, hp:1}, {atk:10, hp:2}, {atk:50, hp:5}];
+  const g = grades[Math.floor(Math.random() * grades.length)];
+  applyPower(f, g.atk, g.hp);
+}
 function readStat(e) {
   return {
     kill: e.statKill || e.sk || 0,
@@ -2641,7 +2647,7 @@ function startTeam(players) {
     f.gems = 0;
     f.ai = p.ai ? true : (online ? false : i !== 0);
     f.gadLv = p.id === myId ? (acct.rise[f.char] || 0) : (p.lv || 0);
-    if (f.ai) f.gadLv = 12;
+    if (f.ai) { f.gadLv = 12; giveAiBuff(f); }
     else {
       const b = p.id === myId ? myBuff(f.char) : {atk:p.atk || 0, hp:p.hpB || 0};
       applyPower(f, b.atk, b.hp);
@@ -2741,7 +2747,8 @@ function startBoss(char, which) {
     f.slot = slot;
     f.ai = ai;
     f.gadLv = ai ? 12 : (acct.rise[id] || 0);
-    if (!ai) { const b = myBuff(id); applyPower(f, b.atk, b.hp); }
+    if (ai) giveAiBuff(f);
+    else { const b = myBuff(id); applyPower(f, b.atk, b.hp); }
     f.gadLeft = 3;
     return f;
   };
@@ -3312,7 +3319,7 @@ function startDuel(c1, c2, opt = {}) {
   applyPower(p1, b1.atk, b1.hp);
   p1.gadLeft = 3;
   p2.gadLeft = 3;
-  if (p2.ai) p2.gadLv = 12;
+  if (p2.ai) { p2.gadLv = 12; giveAiBuff(p2); }
   fighters = [p1, p2];
   game = {
     mode:'duel', which:null, stage:0, rules:{adds:true, rewards:true},
@@ -4998,6 +5005,7 @@ function frameMenu() {
         ['계정', '승리하면 코인 4~7, PP 4~7. 30%는 둘 다. 영웅 창에서 상승'],
         ['연동', '코드를 저장하면, 로그인 없이 그 코드로 같은 계정에 들어간다'],
         ['배프', '메인. 고른 영웅. 희귀·영웅 10, 전설·신화 20. 새 결과가 이전 것을 바꿈'],
+        ['AI 배프', '대전 AI. 50%는 없음. 나머지는 희귀, 영웅, 전설 중 하나'],
         ['교환', '10 코인으로 5 PP. 10 PP로 5 코인']
       ]]
     ];
