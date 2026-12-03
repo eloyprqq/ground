@@ -295,7 +295,7 @@ try { progress = Object.assign(progress, JSON.parse(localStorage.getItem('ground
 
 const S = {screen:'title', back:'title', code:'', me:'charger', foe:'spinner', coop:false, which:'slime', pause:false, pickTitle:'', pickCb:null, qsize:2};
 const fb = {state:'unknown', msg:''};
-const acct = {user:null, coin:0, pp:0, rise:{}, msg:'', busy:false, ready:false, link:false, linkHash:''};
+const acct = {user:null, coin:0, pp:0, rise:{}, buff:{}, msg:'', busy:false, ready:false, link:false, linkHash:''};
 let acctGen = 0, acctSave = Promise.resolve();
 const net = {role:null, code:'', room:null, busy:false, acc:0, inAcc:0, myTeam:0, viewFresh:false, outSeq:0, remotes:{}, remoteAt:{}, taps:{}, holdLobby:false, seatBusy:false};
 
@@ -339,6 +339,7 @@ async function loadAccount() {
     acct.coin = data.coin || 0;
     acct.pp = data.pp || 0;
     acct.rise = data.rise || {};
+    acct.buff = cleanBuff(data.buff);
     acct.link = !!data.link;
     acct.linkHash = data.linkHash || '';
     if (!acct.user.email && data.email) acct.user.email = data.email;
@@ -346,7 +347,7 @@ async function loadAccount() {
     writeLocal(uid);
   } catch (e) {
     if (gen !== acctGen || !acct.user || acct.user.uid !== uid) return;
-    if (local) { acct.coin = local.coin || 0; acct.pp = local.pp || 0; acct.rise = local.rise || {}; }
+    if (local) { acct.coin = local.coin || 0; acct.pp = local.pp || 0; acct.rise = local.rise || {}; acct.buff = cleanBuff(local.buff); }
     acct.ready = true;
     if (e && (e.status === 401 || e.status === 403)) acct.msg = '서버 규칙에 users를 열어야 다른 기기와 맞춰집니다';
     else acct.msg = '계정을 불러오지 못했습니다';
@@ -356,13 +357,13 @@ function readLocal(uid) {
   try { return JSON.parse(localStorage.getItem('ground-acct-' + uid) || 'null'); } catch (e) { return null; }
 }
 function writeLocal(uid) {
-  localStorage.setItem('ground-acct-' + uid, JSON.stringify({coin:acct.coin | 0, pp:acct.pp | 0, rise:acct.rise}));
+  localStorage.setItem('ground-acct-' + uid, JSON.stringify({coin:acct.coin | 0, pp:acct.pp | 0, rise:acct.rise, buff:cleanBuff(acct.buff)}));
 }
 function saveAccount() {
   if (!acct.user) return;
   const uid = acct.user.uid;
   writeLocal(uid);
-  const body = {name:acct.user.name, coin:acct.coin | 0, pp:acct.pp | 0, rise:Object.assign({}, acct.rise), ts:Date.now()};
+  const body = {name:acct.user.name, coin:acct.coin | 0, pp:acct.pp | 0, rise:Object.assign({}, acct.rise), buff:cleanBuff(acct.buff), ts:Date.now()};
   if (acct.user.email) body.email = acct.user.email;
   acctGen++;
   acctSave = acctSave.then(() => fbReq('PATCH', '/users/' + uid, body)).catch(e => {
@@ -388,7 +389,54 @@ async function googleLogin() {
   acct.busy = false;
 }
 function clearAccount() {
-  acct.user = null; acct.coin = 0; acct.pp = 0; acct.rise = {}; acct.ready = false; acct.link = false; acct.linkHash = '';
+  acct.user = null; acct.coin = 0; acct.pp = 0; acct.rise = {}; acct.buff = {}; acct.ready = false; acct.link = false; acct.linkHash = '';
+}
+function cleanBuff(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const c of CHARS) {
+    const b = raw[c.id];
+    if (!b || typeof b !== 'object') continue;
+    const atk = clamp(b.atk | 0, 0, 50);
+    const hp = clamp(b.hp | 0, 0, 5);
+    if (atk || hp) out[c.id] = {atk, hp};
+  }
+  return out;
+}
+function myBuff(id) {
+  return cleanBuff(acct.buff)[id] || {atk:0, hp:0};
+}
+function seatPower(char) {
+  const b = myBuff(char || 'charger');
+  return {lv:acct.rise[char || 'charger'] || 0, atk:b.atk, hpB:b.hp};
+}
+const BUFF_ROLL = [
+  {name:'희귀', p:0.62, atk:5, hp:1},
+  {name:'에픽', p:0.25, atk:10, hp:2},
+  {name:'전설', p:0.10, atk:15, hp:3},
+  {name:'신화', p:0.03, atk:25, hp:4}
+];
+function pullBuff(id) {
+  if (!acct.user || !acct.ready) { acct.msg = '로그인이 필요합니다'; return; }
+  const cur = myBuff(id);
+  if (cur.atk >= 50 && cur.hp >= 5) { acct.msg = '이 영웅의 배프는 최대입니다'; return; }
+  if ((acct.coin | 0) < 30 || (acct.pp | 0) < 30) { acct.msg = '코인 30, PP 30이 필요합니다'; return; }
+  const roll = Math.random();
+  let tier = BUFF_ROLL[BUFF_ROLL.length - 1], acc = 0;
+  for (const row of BUFF_ROLL) { acc += row.p; if (roll < acc) { tier = row; break; } }
+  let stat = Math.random() < 0.5 ? 'atk' : 'hp';
+  if (stat === 'atk' && cur.atk >= 50) stat = 'hp';
+  if (stat === 'hp' && cur.hp >= 5) stat = 'atk';
+  const next = {atk:cur.atk, hp:cur.hp};
+  const gain = stat === 'atk' ? Math.min(tier.atk, 50 - cur.atk) : Math.min(tier.hp, 5 - cur.hp);
+  if (gain <= 0) { acct.msg = '이 영웅의 배프는 최대입니다'; return; }
+  if (stat === 'atk') next.atk += gain;
+  else next.hp += gain;
+  acct.coin -= 30;
+  acct.pp -= 30;
+  acct.buff = Object.assign({}, cleanBuff(acct.buff), {[id]:next});
+  acct.msg = tier.name + '   ' + (stat === 'atk' ? ('공격 +' + gain + '%') : ('체력 +' + gain));
+  saveAccount();
 }
 function googleLogout() {
   acct.msg = '';
@@ -749,6 +797,7 @@ function makeFighter(char, x, team, name) {
     gadSpin:0, gadSpinTick:0, gadCast:0, chainSpin:0, guardT:0, gadWin:0,
     bombT:0, backT:0, backX:0, backY:0, savedHp:-1, howlT:0, howlId:0, markT:0,
     charge:0, chargeUsed:0, blindT:0, rushT:0, rushM:2, warpT:0, chgT:0, spinGo:0, teamSnap:null,
+    atkP:0, hpP:0, statKill:0, statDie:0, statOut:0, statIn:0, statHyper:0, statCharge:0,
     _pl:false, _pr:false, _pj:false, mem:{}
   };
 }
@@ -843,8 +892,12 @@ function hurt(t, amount, opt = {}) {
   }
   if (t.iframe > 0 && !opt.dot) return false;
   let dmg = amount;
+  const atk = atkOf(opt.src);
+  if (atk > 0) dmg = Math.max(1, Math.round(dmg * (100 + atk) / 100));
+  const shown = dmg;
   if (t.dmgCutT > 0) dmg = Math.max(0, dmg - 3);
   if (dmg <= 0) return false;
+  const landed = dmg;
   if (t.bonus > 0) {
     const u = Math.min(t.bonus, dmg);
     t.bonus -= u; dmg -= u;
@@ -860,7 +913,10 @@ function hurt(t, amount, opt = {}) {
     t.vy += opt.kby || 3;
   }
   if (opt.src) t.lastSrc = opt.src;
-  nums.push({x:CXx(t), y:t.y + t.h + 0.2, vy:2.2, life:0.7, text:String(amount), color:opt.dot ? '#ffd0d0' : '#fff'});
+  nums.push({x:CXx(t), y:t.y + t.h + 0.2, vy:2.2, life:0.7, text:String(shown), color:opt.dot ? '#ffd0d0' : '#fff'});
+  const dealer = creditFighter(opt.src);
+  if (dealer) dealer.statOut = (dealer.statOut || 0) + landed;
+  if (t.kind === 'fighter') t.statIn = (t.statIn || 0) + landed;
   if (t.kind === 'fighter') shake = Math.min(10, shake + Math.min(6, amount));
   if (t.hp <= 0) kill(t);
   if (!opt.dot) sfx('hit');
@@ -882,8 +938,16 @@ function kill(t) {
   }
   t.dead = true; t.hp = 0; t.vx = 0;
   fx.push({x:CXx(t), y:CYy(t), r:t.kind === 'boss' ? 2.2 : 0.8, life:0.28, max:0.28, color:t.kind === 'boss' ? '#b6ff57' : '#fff'});
-  if (t.kind === 'fighter') { noteKill(t); sfx('ko'); }
-  else if (t.kind === 'boss') sfx('ko');
+  if (t.kind === 'fighter') {
+    t.statDie = (t.statDie || 0) + 1;
+    const killer = creditFighter(t.lastSrc);
+    if (killer && killer !== t) killer.statKill = (killer.statKill || 0) + 1;
+    noteKill(t); sfx('ko');
+  } else if (t.kind === 'boss') {
+    const killer = creditFighter(t.lastSrc);
+    if (killer) killer.statKill = (killer.statKill || 0) + 1;
+    sfx('ko');
+  }
   if (t.kind === 'fighter' && game && (game.mode === 'gem' || game.mode === 'ball' || game.mode === 'hill')) {
     if (game.mode === 'gem') dropGems(t);
     if (game.ball && game.ball.holder === t) {
@@ -905,6 +969,48 @@ function kill(t) {
       nums.push({x:CXx(src), y:src.y + src.h + 0.6, vy:1.4, life:0.9, text:'+3  ♥+4', color:'#ffe14a'});
     }
   }
+}
+function creditFighter(src) {
+  if (!src) return null;
+  if (src.kind === 'fighter') return src;
+  if (src.kind === 'sum') return fighters.find(f => f.id === src.owner) || null;
+  return null;
+}
+function atkOf(src) {
+  const f = creditFighter(src);
+  return f ? clamp(f.atkP || 0, 0, 50) : 0;
+}
+function applyPower(f, atk, hp) {
+  f.atkP = clamp(atk | 0, 0, 50);
+  f.hpP = clamp(hp | 0, 0, 5);
+  f.maxHp = 20 + f.hpP;
+  f.hp = f.maxHp;
+}
+function readStat(e) {
+  return {
+    kill: e.statKill || e.sk || 0,
+    die: e.statDie || e.sd || 0,
+    out: e.statOut || e.so || 0,
+    inn: e.statIn || e.si || 0,
+    hyper: e.statHyper || e.sh || 0,
+    charge: e.statCharge || e.sc || 0
+  };
+}
+function starScore(e) {
+  const s = readStat(e);
+  return s.kill * 300 + s.out * 2 + s.inn * 0.4 + s.hyper * 80 + s.charge * 40 - s.die * 60;
+}
+function pickStar(list) {
+  let best = null, sc = -1e9;
+  for (const e of list) {
+    const s = readStat(e);
+    if (!(s.kill || s.die || s.out || s.inn || s.hyper || s.charge)) continue;
+    const v = starScore(e);
+    const win = game && game.winTeam >= 0 && e.team === game.winTeam;
+    const bestWin = best && game && game.winTeam >= 0 && best.team === game.winTeam;
+    if (!best || v > sc || (v === sc && win && !bestWin)) { best = e; sc = v; }
+  }
+  return best;
 }
 function killerName(src) {
   if (!src) return '';
@@ -1513,6 +1619,7 @@ function tryCharge(e) {
     return;
   }
   spendCharge(e);
+  e.statCharge = (e.statCharge || 0) + 1;
   castCharge(e, false);
 }
 function tryHyper(e) {
@@ -1521,6 +1628,7 @@ function tryHyper(e) {
     return;
   }
   e.chargeUsed = 0;
+  e.statHyper = (e.statHyper || 0) + 1;
   sfx('slam');
   chargeBurst(e, true);
   castCharge(e, true);
@@ -2452,6 +2560,10 @@ function startTeam(players) {
     f.ai = p.ai ? true : (online ? false : i !== 0);
     f.gadLv = p.id === myId ? (acct.rise[f.char] || 0) : (p.lv || 0);
     if (f.ai) f.gadLv = 12;
+    else {
+      const b = p.id === myId ? myBuff(f.char) : {atk:p.atk || 0, hp:p.hpB || 0};
+      applyPower(f, b.atk, b.hp);
+    }
     f.gadLeft = 3;
     return f;
   });
@@ -2547,6 +2659,7 @@ function startBoss(char, which) {
     f.slot = slot;
     f.ai = ai;
     f.gadLv = ai ? 12 : (acct.rise[id] || 0);
+    if (!ai) { const b = myBuff(id); applyPower(f, b.atk, b.hp); }
     f.gadLeft = 3;
     return f;
   };
@@ -3113,6 +3226,8 @@ function startDuel(c1, c2, opt = {}) {
   p2.ai = !!opt.ai;
   if (opt.local2p) p2.ai = false;
   p1.gadLv = acct.rise[c1] || 0;
+  const b1 = myBuff(c1);
+  applyPower(p1, b1.atk, b1.hp);
   p1.gadLeft = 3;
   p2.gadLeft = 3;
   if (p2.ai) p2.gadLv = 12;
@@ -3129,6 +3244,8 @@ function startRaid(char, which, stage, asBoss, opt = {}) {
   resetWorld();
   const p1 = makeFighter(char, 7, 0, opt.name1 || myName());
   p1.gadLv = acct.rise[char] || 0;
+  const rb = myBuff(char);
+  applyPower(p1, rb.atk, rb.hp);
   p1.gadLeft = 3;
   fighters = [p1];
   if (opt.coop) {
@@ -4383,6 +4500,54 @@ function drawBossCall(cam) {
     ctx.fillRect(p.x - 18, p.y + 22, 36, 2);
   }
 }
+function drawScoreboard(title) {
+  const rows = fighters.slice().sort((a, b) => {
+    const aw = game.winTeam >= 0 && a.team === game.winTeam ? 0 : 1;
+    const bw = game.winTeam >= 0 && b.team === game.winTeam ? 0 : 1;
+    if (aw !== bw) return aw - bw;
+    if (a.team !== b.team) return a.team - b.team;
+    return starScore(b) - starScore(a);
+  });
+  const star = pickStar(rows);
+  const narrow = W < 900;
+  const cols = narrow ? [48, 48, 56, 56, 40, 48] : [64, 64, 72, 72, 52, 60];
+  const nameW = narrow ? 120 : 180;
+  const tableW = nameW + cols.reduce((s, n) => s + n, 0);
+  const left = Math.max(28, Math.round((W - tableW) / 2));
+  let y = Math.max(28, Math.round(H * 0.08));
+  text(title, left, y, 28, '#eceae4');
+  ctx.fillStyle = '#e23b3b';
+  ctx.fillRect(left, y + 36, 28, 3);
+  y += 56;
+  if (star) {
+    text('스타 플레이어', left, y, 13, '#e23b3b');
+    y += 22;
+    text((star.name || '플레이어') + '   ' + charOf(star.char).name, left, y, 18, '#ffffff');
+    y += 36;
+  }
+  const heads = ['킬', '죽음', '피해', '받음', '궁', '차지'];
+  text('이름', left, y, 13, '#8d8a82');
+  let hx = left + nameW;
+  heads.forEach((h, i) => { text(h, hx, y, 13, '#8d8a82'); hx += cols[i]; });
+  y += 22;
+  ctx.fillStyle = '#2c2f36';
+  ctx.fillRect(left, y, tableW, 1);
+  y += 14;
+  rows.forEach(e => {
+    const s = readStat(e);
+    const mine = star && e.id === star.id;
+    if (mine) {
+      ctx.fillStyle = '#e23b3b';
+      ctx.fillRect(left - 12, y + 2, 4, 16);
+    }
+    text(e.name || '플레이어', left, y, 15, mine ? '#ffffff' : '#eceae4');
+    const vals = [s.kill, s.die, s.out, s.inn, s.hyper, s.charge];
+    let nx = left + nameW;
+    vals.forEach((n, i) => { text(String(n), nx, y, 15, '#eceae4'); nx += cols[i]; });
+    y += 28;
+  });
+  return {y: y + 16, x: left + Math.max(0, Math.round((tableW - 220) / 2))};
+}
 function renderBattle() {
   const cam = camera();
   ctx.save();
@@ -4439,7 +4604,7 @@ function renderBattle() {
   if (S.pause || (game && game.over)) {
     ctx.fillStyle = 'rgba(8,9,12,.62)';
     ctx.fillRect(0, 0, W, H);
-    const x = W / 2 - 110;
+    let x = W / 2 - 110;
     let y = H / 2 - 70;
     if (S.pause) {
       text('일시정지', x, y, 26, '#eceae4');
@@ -4460,15 +4625,16 @@ function renderBattle() {
         const b = bosses[0];
         title = game.winTeam === 0 ? (b ? (b.name + ' 격파') : '보스 격파') : '전멸';
       }
-      text(title, x, y, 26, '#eceae4');
+      const board = drawScoreboard(title);
+      y = board.y;
+      x = board.x;
       claimReward();
-      y += 40;
       if (game.grant) {
         const bits = [];
         if (game.grant.coin) bits.push('+' + game.grant.coin + ' 코인');
         if (game.grant.pp) bits.push('+' + game.grant.pp + ' PP');
         text(bits.join('    '), x, y, 14, '#8d8a82');
-        y += 32;
+        y += 28;
       } else y += 8;
       if (game.mode === 'boss' && !net.role) {
         button(x, y, 220, 40, '다시', () => {
@@ -4748,6 +4914,7 @@ function frameMenu() {
       ['계정', [
         ['계정', '승리하면 코인 4~7, PP 4~7. 30%는 둘 다. 영웅 창에서 상승'],
         ['연동', '코드를 저장하면, 로그인 없이 그 코드로 같은 계정에 들어간다'],
+        ['배프', '영웅 창. 30코인 30PP. 공격 +50%까지, 체력 +5까지'],
         ['교환', '10 코인으로 5 PP. 10 PP로 5 코인']
       ]]
     ];
@@ -4827,7 +4994,14 @@ function frameMenu() {
         upY = after + 24 + hLines.length * 20 + 12;
       }
       button(rx, upY, 220, 36, !acct.user ? '로그인' : maxed ? '최대' : ('코인 ' + cost + '   PP ' + cost), () => raiseChar(shown.id), {off:!acct.user || maxed || acct.coin < cost || acct.pp < cost});
-      if (acct.msg) text(acct.msg, rx, upY + 44, 13, '#e23b3b');
+      const buff = myBuff(shown.id);
+      const buffFull = buff.atk >= 50 && buff.hp >= 5;
+      const buffY = upY + 52;
+      text('배프', rx, buffY, 14, '#8d8a82');
+      text('공격 +' + buff.atk + '%     체력 +' + buff.hp, rx + 72, buffY, 15, '#eceae4');
+      text('희귀 62   에픽 25   전설 10   신화 3', rx + 72, buffY + 22, 13, '#8d8a82');
+      button(rx, buffY + 46, 280, 36, !acct.user ? '로그인' : buffFull ? '배프 최대' : '배프   30코인   30PP', () => pullBuff(shown.id), {off:!acct.user || !acct.ready || buffFull || acct.coin < 30 || acct.pp < 30, fs:14});
+      if (acct.msg) text(acct.msg, rx, buffY + 90, 13, '#e23b3b');
       const feet = Math.min(H - 96, Math.max(420, H * 0.62));
       const fig = Math.min(250, H * 0.38);
       ctx.save();
@@ -5074,7 +5248,7 @@ async function makeRoom() {
       code = makeCode();
       const exists = await fbReq('GET', '/rooms/' + code);
       if (exists) continue;
-      const me = {id:myId, name:myName(), char:S.me || 'charger', lv:acct.rise[S.me || 'charger'] || 0, slot:0, ts:Date.now()};
+      const me = Object.assign({id:myId, name:myName(), char:S.me || 'charger', slot:0, ts:Date.now()}, seatPower(S.me || 'charger'));
       room = {host:me, players:seatMap([me]), size:2, mode:'duel', raid:'slime', stage:1, status:'lobby', ping:Date.now()};
       await fbReq('PUT', '/rooms/' + code, room);
       const check = await fbReq('GET', '/rooms/' + code);
@@ -5110,7 +5284,7 @@ async function tryJoin() {
     }
     const free = seats.findIndex(s => !s);
     if (free < 0) { S.joinErr = '이미 가득 찬 방입니다'; return; }
-    const me = {id:myId, name:myName(), char:S.me || 'charger', lv:acct.rise[S.me || 'charger'] || 0, slot:free, ts:Date.now()};
+    const me = Object.assign({id:myId, name:myName(), char:S.me || 'charger', slot:free, ts:Date.now()}, seatPower(S.me || 'charger'));
     await fbReq('PUT', '/rooms/' + code + '/players/' + myId, me);
     const again = await fbReq('GET', '/rooms/' + code);
     const mine = seatArray(again).findIndex(p => p && p.id === myId);
@@ -5181,7 +5355,7 @@ async function lobbyChar(id) {
   const seats = seatArray(net.room);
   const i = seats.findIndex(p => p && p.id === myId);
   if (i < 0) return;
-  seats[i] = Object.assign({}, seats[i], {char:id, name:myName(), slot:i});
+  seats[i] = Object.assign({}, seats[i], {char:id, name:myName(), slot:i}, seatPower(id));
   const list = seats.filter(Boolean);
   try {
     if (net.role === 'host') await writeSeats(list, {host:hostOf(list)});
@@ -5371,7 +5545,7 @@ function remoteControls(e) {
 function ticketRaid(v) { return (v && v.raid) || null; }
 function ticketSize(v) { return (v && v.size) || 2; }
 function myTicket() {
-  const body = {name:myName(), char:S.me || 'charger', lv:acct.rise[S.me || 'charger'] || 0, mode:S.qmode, size:S.qsize || 2, ts:Date.now()};
+  const body = Object.assign({name:myName(), char:S.me || 'charger', mode:S.qmode, size:S.qsize || 2, ts:Date.now()}, seatPower(S.me || 'charger'));
   if (S.qraid) body.raid = S.qraid;
   return body;
 }
@@ -5418,12 +5592,12 @@ async function pollQueue() {
     const size = S.qsize || 2;
     const ids = [myId, ...others.map(([id]) => id)].sort();
     if (ids.length >= size && ids[0] === myId) {
-      const members = [{id:myId, name:myName(), char:S.me || 'charger', lv:acct.rise[S.me || 'charger'] || 0, slot:0, ts:Date.now()}];
+      const members = [Object.assign({id:myId, name:myName(), char:S.me || 'charger', slot:0, ts:Date.now()}, seatPower(S.me || 'charger'))];
       let ok = true;
       for (const id of ids.slice(1, size)) {
         const foe = await fbReq('GET', '/queue/' + id);
         if (!waitingTicket(foe, id)) { ok = false; break; }
-        members.push({id, name:foe.name, char:foe.char || 'charger', lv:foe.lv || 0, slot:members.length, ts:Date.now()});
+        members.push({id, name:foe.name, char:foe.char || 'charger', lv:foe.lv || 0, atk:foe.atk || 0, hpB:foe.hpB || 0, slot:members.length, ts:Date.now()});
       }
       if (ok && members.length === size) {
         const code = makeCode();
@@ -5438,7 +5612,7 @@ async function pollQueue() {
         return;
       }
     }
-    await fbReq('PATCH', '/queue/' + myId, {ts:Date.now(), name:myName(), char:S.me || 'charger', lv:acct.rise[S.me || 'charger'] || 0});
+    await fbReq('PATCH', '/queue/' + myId, Object.assign({ts:Date.now(), name:myName(), char:S.me || 'charger'}, seatPower(S.me || 'charger')));
   } catch (e) {
     fbFail(e);
     if (e && (e.status === 401 || e.status === 403)) S.screen = 'pvp';
@@ -5462,7 +5636,8 @@ function serF(e) {
     bombT:+(e.bombT || 0).toFixed(2), backT:+(e.backT || 0).toFixed(2),
     backX:+(e.backX || 0).toFixed(2), backY:+(e.backY || 0).toFixed(2),
     savedHp:e.savedHp >= 0 ? Math.round(e.savedHp) : -1,
-    act:e.act || null, fused:e.fused || 0, haste:e.haste > 0 ? 1 : 0, boosting:!!e.boosting
+    act:e.act || null, fused:e.fused || 0, haste:e.haste > 0 ? 1 : 0, boosting:!!e.boosting,
+    sk:e.statKill || 0, sd:e.statDie || 0, so:e.statOut || 0, si:e.statIn || 0, sh:e.statHyper || 0, sc:e.statCharge || 0
   };
 }
 function publishState() {
@@ -5636,6 +5811,12 @@ function applySnap(s) {
       chargeReady(local, local.charge, snapMe.charge || 0);
       local.charge = snapMe.charge || 0;
       local.chargeUsed = snapMe.chargeUsed || 0;
+      local.statKill = snapMe.sk || 0;
+      local.statDie = snapMe.sd || 0;
+      local.statOut = snapMe.so || 0;
+      local.statIn = snapMe.si || 0;
+      local.statHyper = snapMe.sh || 0;
+      local.statCharge = snapMe.sc || 0;
       local.blindT = Math.max(local.blindT || 0, snapMe.blindT || 0);
       local.rushT = Math.max(local.rushT || 0, snapMe.rushT || 0);
       local.rushM = snapMe.rushM || local.rushM || 2;
