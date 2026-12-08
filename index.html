@@ -336,15 +336,17 @@ async function loadAccount() {
   try {
     const data = await fbReq('GET', '/users/' + uid) || {};
     if (gen !== acctGen || !acct.user || acct.user.uid !== uid) return;
-    acct.coin = data.coin || 0;
-    acct.pp = data.pp || 0;
-    acct.rise = data.rise || {};
-    acct.buff = cleanBuff(data.buff);
+    const localNewer = local && (local.ts || 0) > (data.ts || 0);
+    acct.coin = localNewer ? (local.coin || 0) : (data.coin || 0);
+    acct.pp = localNewer ? (local.pp || 0) : (data.pp || 0);
+    acct.rise = localNewer ? (local.rise || {}) : (data.rise || {});
+    acct.buff = cleanBuff(localNewer ? local.buff : data.buff);
     acct.link = !!data.link;
     acct.linkHash = data.linkHash || '';
     if (!acct.user.email && data.email) acct.user.email = data.email;
     acct.ready = true;
-    writeLocal(uid);
+    if (localNewer) saveAccount();
+    else writeLocal(uid, data.ts || Date.now());
   } catch (e) {
     if (gen !== acctGen || !acct.user || acct.user.uid !== uid) return;
     if (local) { acct.coin = local.coin || 0; acct.pp = local.pp || 0; acct.rise = local.rise || {}; acct.buff = cleanBuff(local.buff); }
@@ -356,14 +358,15 @@ async function loadAccount() {
 function readLocal(uid) {
   try { return JSON.parse(localStorage.getItem('ground-acct-' + uid) || 'null'); } catch (e) { return null; }
 }
-function writeLocal(uid) {
-  localStorage.setItem('ground-acct-' + uid, JSON.stringify({coin:acct.coin | 0, pp:acct.pp | 0, rise:acct.rise, buff:cleanBuff(acct.buff)}));
+function writeLocal(uid, ts) {
+  localStorage.setItem('ground-acct-' + uid, JSON.stringify({coin:acct.coin | 0, pp:acct.pp | 0, rise:acct.rise, buff:cleanBuff(acct.buff), ts:ts || Date.now()}));
 }
 function saveAccount() {
   if (!acct.user) return;
   const uid = acct.user.uid;
-  writeLocal(uid);
-  const body = {name:acct.user.name, coin:acct.coin | 0, pp:acct.pp | 0, rise:Object.assign({}, acct.rise), buff:cleanBuff(acct.buff), ts:Date.now()};
+  const ts = Date.now();
+  writeLocal(uid, ts);
+  const body = {name:acct.user.name, coin:acct.coin | 0, pp:acct.pp | 0, rise:Object.assign({}, acct.rise), buff:cleanBuff(acct.buff), ts};
   if (acct.user.email) body.email = acct.user.email;
   acctGen++;
   acctSave = acctSave.then(() => fbReq('PATCH', '/users/' + uid, body)).catch(e => {
@@ -542,14 +545,18 @@ async function linkHash(code) {
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 function applyLinked(uid, data) {
+  const local = readLocal(uid);
+  const localNewer = local && (local.ts || 0) > (data.ts || 0);
   acct.user = {uid, name:(data.name || '플레이어').slice(0, 12), email:data.email || '', google:false};
-  acct.coin = data.coin || 0;
-  acct.pp = data.pp || 0;
-  acct.rise = data.rise || {};
+  acct.coin = localNewer ? (local.coin || 0) : (data.coin || 0);
+  acct.pp = localNewer ? (local.pp || 0) : (data.pp || 0);
+  acct.rise = localNewer ? (local.rise || {}) : (data.rise || {});
+  acct.buff = cleanBuff(localNewer ? local.buff : data.buff);
   acct.link = !!data.link;
   acct.linkHash = data.linkHash || '';
   acct.ready = true;
-  writeLocal(uid);
+  if (localNewer) saveAccount();
+  else writeLocal(uid, data.ts || Date.now());
 }
 async function resumeLink(gen) {
   const uid = localStorage.getItem('ground-link');
