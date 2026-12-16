@@ -198,6 +198,7 @@ function gadSfx(id) {
   else if (id === 'spinner') { burst(0.1, 0.05, 700); tone(280, 0.12, 'triangle', 0.035, 160); }
   else if (id === 'shifter') { tone(330, 0.12, 'sine', 0.045, 520); tone(494, 0.14, 'sine', 0.03, 0, 0.05); }
   else if (id === 'timer') { tone(660, 0.04, 'triangle', 0.04); tone(880, 0.07, 'triangle', 0.03, 0, 0.05); }
+  else if (id === 'killer') tone(196, 0.1, 'sine', 0.03, 70);
 }
 
 const CHARS = [
@@ -210,7 +211,8 @@ const CHARS = [
   {id:'exploder', name:'익스플러', color:'#c45c52', l:'소폭발', r:'홀드 후 대폭발', tip:''},
   {id:'explorer', name:'익스플로러', color:'#6aaa84', l:'홀드하면 가속', r:'곡사 활', tip:''},
   {id:'spinner', name:'스피너', color:'#d4d0c8', l:'홀드하면 회전베기', r:'짧은 이동', tip:''},
-  {id:'timer', name:'타이머', color:'#d08a6a', l:'2초 뒤 폭발', r:'5칸 이동', tip:'터지기 직전에 들어가서 터트리고 돌아온다'}
+  {id:'timer', name:'타이머', color:'#d08a6a', l:'2초 뒤 폭발', r:'5칸 이동', tip:'터지기 직전에 들어가서 터트리고 돌아온다'},
+  {id:'killer', name:'킬러', color:'#8b93a0', l:'2×2, 등 뒤 10', r:'2초 투명 후 기절', tip:'정면은 3. 좌클릭 2.5초, 우클릭 10초'}
 ];
 const GAD = {
   charger:'주변 4칸, 2피해, 이속 -10%',
@@ -222,15 +224,16 @@ const GAD = {
   exploder:'2초 뜬 뒤 찍기, 4피해, 2초 멈춤',
   explorer:'5초간 화살 7, 이속 +50%, 체력 5.\n그동안 화살 쿨타임 +0.5초',
   spinner:'3초간 범위 5 회전',
-  timer:'체력 저장, 다시 누르면 그 체력으로'
+  timer:'체력 저장, 다시 누르면 그 체력으로',
+  killer:'4초 투명, 이속 +30%'
 };
 const CHAR = Object.fromEntries(CHARS.map(c => [c.id, c]));
 const COOL = {
   charger:[0.5, 0], chainer:[0.5, 1], shifter:[3, 12], howler:[2, 0],
   graviter:[0.5, 1], connector:[0.3, 3], exploder:[0.25, 4], explorer:[3, 0.5], spinner:[0.8, 0.3],
-  timer:[5, 3]
+  timer:[5, 3], killer:[2.5, 10]
 };
-const CHARGE_NEED = {charger:5, chainer:10, shifter:15, howler:4, graviter:7, connector:8, exploder:5, explorer:3, spinner:3, timer:2};
+const CHARGE_NEED = {charger:5, chainer:10, shifter:15, howler:4, graviter:7, connector:8, exploder:5, explorer:3, spinner:3, timer:2, killer:3};
 const CHARGE = {
   charger:'포인터 방향으로 10칸 돌진한다.\n3칸 안의 적을 끌고 가 던진다',
   howler:'주변 8칸에 풀차지 비명을 쓴다.\n8피해, 3초 멈춤',
@@ -241,9 +244,10 @@ const CHARGE = {
   exploder:'10칸 안의 모든 적에게 8피해를 준다.\n일반 공격의 4배다',
   explorer:'7초 동안, 좌클릭을 누르고 있는 동안\n속도가 100% 증가한다',
   spinner:'포인터 방향으로 8칸을 5초 동안 전진한다.\n8×8 범위에서 0.5초마다 4피해',
-  timer:'아군의 체력, 위치, 쿨타임을 저장한다.\nE를 다시 누르면 그 값으로 돌아간다'
+  timer:'아군의 체력, 위치, 쿨타임을 저장한다.\nE를 다시 누르면 그 값으로 돌아간다',
+  killer:'조준한 곳에 5×5 표식.\n3초 뒤 15피해, 5초 동안 이속 절반.\n등 뒤는 1, 정면은 0.5씩 줄고 3이면 사용'
 };
-const HYPER = {charger:1, chainer:1, shifter:1, howler:1, graviter:1, connector:1, exploder:1, explorer:1, spinner:1, timer:1};
+const HYPER = {charger:1, chainer:1, shifter:1, howler:1, graviter:1, connector:1, exploder:1, explorer:1, spinner:1, timer:1, killer:1};
 const HYPER_TEXT = {
   charger:'같은 돌진이다.\n던진 적의 시야가 4초 동안 2칸이 된다',
   chainer:'같은 갈고리다.\n맞은 적을 자신에게 끌어온다',
@@ -254,7 +258,8 @@ const HYPER_TEXT = {
   exploder:'10칸 안의 모든 적에게 14피해.\n3초 멈춤',
   explorer:'7초 동안 속도가 200%가 된다.\n화살은 7피해, 가젯과 같은 크기',
   spinner:'같은 전진이다.\n10칸을 가고, 0.5초마다 8피해',
-  timer:'아군의 궁극기를 바로 채운다.\n궁이 없는 아군은 체력을 가득 채운다'
+  timer:'아군의 궁극기를 바로 채운다.\n궁이 없는 아군은 체력을 가득 채운다',
+  killer:'표식이 10×10이 된다.\n1.5초 뒤 20피해'
 };
 
 const BW = 46, BH = 14;
@@ -282,7 +287,7 @@ const ORBS = [
 ];
 
 let W = 800, H = 600, dpr = 1;
-let fighters = [], mobs = [], bosses = [], projs = [], zones = [], fx = [], nums = [], sums = [];
+let fighters = [], mobs = [], bosses = [], projs = [], zones = [], marks = [], fx = [], nums = [], sums = [];
 let game = null, T = 0, NID = 1, shake = 0;
 const keys = {}, prevK = {};
 const mouse = {x:0, y:0, l:false, r:false};
@@ -336,16 +341,16 @@ async function loadAccount() {
   try {
     const data = await fbReq('GET', '/users/' + uid) || {};
     if (gen !== acctGen || !acct.user || acct.user.uid !== uid) return;
-    const localNewer = local && (local.ts || 0) > (data.ts || 0);
-    acct.coin = localNewer ? (local.coin || 0) : (data.coin || 0);
-    acct.pp = localNewer ? (local.pp || 0) : (data.pp || 0);
-    acct.rise = localNewer ? (local.rise || {}) : (data.rise || {});
-    acct.buff = cleanBuff(localNewer ? local.buff : data.buff);
+    const rec = takeRecord(data, local);
+    acct.coin = rec.coin;
+    acct.pp = rec.pp;
+    acct.rise = rec.rise;
+    acct.buff = rec.buff;
     acct.link = !!data.link;
     acct.linkHash = data.linkHash || '';
     if (!acct.user.email && data.email) acct.user.email = data.email;
     acct.ready = true;
-    if (localNewer) saveAccount();
+    if (rec.push) saveAccount();
     else writeLocal(uid, data.ts || Date.now());
   } catch (e) {
     if (gen !== acctGen || !acct.user || acct.user.uid !== uid) return;
@@ -366,7 +371,9 @@ function saveAccount() {
   const uid = acct.user.uid;
   const ts = Date.now();
   writeLocal(uid, ts);
-  const body = {name:acct.user.name, coin:acct.coin | 0, pp:acct.pp | 0, rise:Object.assign({}, acct.rise), buff:cleanBuff(acct.buff), ts};
+  const buff = cleanBuff(acct.buff);
+  const body = {name:acct.user.name, coin:acct.coin | 0, pp:acct.pp | 0, rise:Object.assign({}, acct.rise), ts};
+  if (Object.keys(buff).length) body.buff = buff;
   if (acct.user.email) body.email = acct.user.email;
   acctGen++;
   acctSave = acctSave.then(() => fbReq('PATCH', '/users/' + uid, body)).catch(e => {
@@ -408,6 +415,25 @@ function cleanBuff(raw) {
 }
 function myBuff(id) {
   return cleanBuff(acct.buff)[id] || {atk:0, hp:0};
+}
+function savedBuff(data, local) {
+  const server = cleanBuff(data && data.buff);
+  const disk = cleanBuff(local && local.buff);
+  const localNewer = !!(local && (local.ts || 0) > ((data && data.ts) || 0));
+  if (Object.keys(disk).length && (localNewer || !Object.keys(server).length)) return disk;
+  return server;
+}
+function takeRecord(data, local) {
+  const localNewer = !!(local && (local.ts || 0) > ((data && data.ts) || 0));
+  const buff = savedBuff(data, local);
+  const server = cleanBuff(data && data.buff);
+  return {
+    coin: localNewer ? (local.coin || 0) : ((data && data.coin) || 0),
+    pp: localNewer ? (local.pp || 0) : ((data && data.pp) || 0),
+    rise: localNewer ? (local.rise || {}) : ((data && data.rise) || {}),
+    buff,
+    push: localNewer || JSON.stringify(buff) !== JSON.stringify(server)
+  };
 }
 function seatPower(char) {
   const b = myBuff(char || 'charger');
@@ -477,7 +503,8 @@ function drawBuffMachine() {
   const wy = by + 44;
   const wh = 112;
   const pickY = wy + wh + 96;
-  const btnY = pickY + 5 * 30 + 12;
+  const grow = Math.ceil(CHARS.length / 2);
+  const btnY = pickY + grow * 30 + 12;
   const plateH = btnY + 88 + (buffPull.msg ? 22 : 0) - (by - 16);
   ctx.fillStyle = 'rgba(16,18,22,.92)';
   ctx.fillRect(bx - 18, by - 16, bw + 36, plateH);
@@ -508,8 +535,8 @@ function drawBuffMachine() {
   text('울트라 0.1    공격 +100%    체력 +20', bx, wy + wh + 52, 13, '#e23b3b');
   text('붙일 영웅', bx, pickY - 20, 13, '#8d8a82');
   CHARS.forEach((c, i) => {
-    const col = i < 5 ? 0 : 1;
-    const row = i % 5;
+    const col = Math.floor(i / grow);
+    const row = i % grow;
     const b = myBuff(c.id);
     const mark = (b.atk || b.hp) ? ('   +' + b.atk + '% +' + b.hp) : '';
     button(bx + col * 210, pickY + row * 30, 200, 26, c.name + mark, () => { buffPull.hero = c.id; buffPull.result = null; buffPull.msg = ''; }, {on:!spinning && hero.id === c.id, off:spinning, fs:13});
@@ -546,16 +573,16 @@ async function linkHash(code) {
 }
 function applyLinked(uid, data) {
   const local = readLocal(uid);
-  const localNewer = local && (local.ts || 0) > (data.ts || 0);
+  const rec = takeRecord(data, local);
   acct.user = {uid, name:(data.name || '플레이어').slice(0, 12), email:data.email || '', google:false};
-  acct.coin = localNewer ? (local.coin || 0) : (data.coin || 0);
-  acct.pp = localNewer ? (local.pp || 0) : (data.pp || 0);
-  acct.rise = localNewer ? (local.rise || {}) : (data.rise || {});
-  acct.buff = cleanBuff(localNewer ? local.buff : data.buff);
+  acct.coin = rec.coin;
+  acct.pp = rec.pp;
+  acct.rise = rec.rise;
+  acct.buff = rec.buff;
   acct.link = !!data.link;
   acct.linkHash = data.linkHash || '';
   acct.ready = true;
-  if (localNewer) saveAccount();
+  if (rec.push) saveAccount();
   else writeLocal(uid, data.ts || Date.now());
 }
 async function resumeLink(gen) {
@@ -888,6 +915,7 @@ function makeFighter(char, x, team, name) {
     gadSpin:0, gadSpinTick:0, gadCast:0, chainSpin:0, guardT:0, gadWin:0,
     bombT:0, backT:0, backX:0, backY:0, savedHp:-1, howlT:0, howlId:0, markT:0,
     charge:0, chargeUsed:0, blindT:0, rushT:0, rushM:2, warpT:0, chgT:0, spinGo:0, teamSnap:null,
+    veilT:0, veilStun:false, veilFast:false,
     atkP:0, hpP:0, statKill:0, statDie:0, statOut:0, statIn:0, statHyper:0, statCharge:0,
     _pl:false, _pr:false, _pj:false, mem:{}
   };
@@ -958,7 +986,7 @@ function bodies() { return [...fighters, ...mobs, ...bosses, ...sums]; }
 function enemiesOf(e) { return bodies().filter(o => o !== e && !o.dead && o.team !== e.team); }
 function nearestEnemy(e) {
   let b = null, bd = 1e9;
-  for (const o of enemiesOf(e)) { const d = distC(e, o); if (d < bd) { bd = d; b = o; } }
+  for (const o of enemiesOf(e)) { if (o.veilT > 0) continue; const d = distC(e, o); if (d < bd) { bd = d; b = o; } }
   return b;
 }
 function nearestTo(x, y, team) {
@@ -1015,7 +1043,8 @@ function hurt(t, amount, opt = {}) {
     const need = CHARGE_NEED[opt.src.char];
     if (need && (opt.src.gadLv || 0) >= 9 && (opt.src.charge || 0) < need) {
       const before = opt.src.charge || 0;
-      opt.src.charge = before + 1;
+      const gain = typeof opt.meter === 'number' ? opt.meter : 1;
+      opt.src.charge = Math.min(need, before + gain);
       chargeReady(opt.src, before);
     }
   }
@@ -1220,6 +1249,7 @@ function speedMul(e) {
   if (e.warpT > 0 && e.char === 'explorer') m *= 2;
   else if (e.boosting) m *= (e.rushT > 0 && e.char === 'explorer') ? 2 : 1.5;
   if (e.rushT > 0 && e.char === 'graviter') m *= e.rushM || 2;
+  if (e.veilFast && e.veilT > 0) m *= 1.3;
   return m;
 }
 function spawnProj(p) {
@@ -1269,6 +1299,67 @@ function blast(e, x, y, r, dmg, kb) {
   if (r >= 3) shake = Math.min(12, shake + 7);
 }
 function liveFoes(e) { return enemiesOf(e).filter(o => o.kind !== 'sum'); }
+function overlapBox(o, x, y, w, h) {
+  const x0 = x - w / 2, y0 = y - h / 2;
+  return o.x < x0 + w && o.x + (o.w || 0.7) > x0 && o.y < y0 + h && o.y + (o.h || 1) > y0;
+}
+function killerBehind(src, foe) {
+  const face = foe.facing;
+  if (face !== 1 && face !== -1) return false;
+  const dx = CXx(foe) - CXx(src);
+  if (Math.abs(dx) < 0.08) return false;
+  return face * dx > 0;
+}
+function tickVeil(e, dt) {
+  if (!(e.veilT > 0)) return;
+  e.veilT -= dt;
+  if (e.veilT > 0) return;
+  e.veilT = 0;
+  const pop = !!e.veilStun;
+  e.veilStun = false;
+  e.veilFast = false;
+  if (!pop || e.dead || net.role === 'guest') return;
+  let hit = 0;
+  for (const o of liveFoes(e)) {
+    if (distC(e, o) > 1) continue;
+    o.stopT = Math.max(o.stopT || 0, 1);
+    o.vx = 0; o.vy = 0;
+    hit++;
+  }
+  if (hit) sfx('stop');
+  fx.push({x:CXx(e), y:CYy(e), r:1, life:0.18, max:0.18, color:'#e23b3b'});
+}
+function plantMark(e, hyper) {
+  const w = hyper ? 10 : 5;
+  const ax = e.aimX == null ? CXx(e) : e.aimX;
+  const ay = e.aimY == null ? CYy(e) : e.aimY;
+  marks.push({
+    x:clamp(ax, 1, BW - 1), y:Math.max(1.2, ay), w, h:w,
+    t:hyper ? 1.5 : 3, dmg:hyper ? 20 : 15, slow:hyper ? 0 : 5,
+    team:e.team, owner:e.id, hid:'km' + e.id + ':' + (++NID)
+  });
+  fx.push({x:clamp(ax, 1, BW - 1), y:Math.max(1.2, ay), r:0.4, life:0.16, max:0.16, color:'#e23b3b'});
+}
+function tickMarks(dt) {
+  for (const m of marks) {
+    if (!(m.t > 0)) continue;
+    m.t -= dt;
+    if (m.t > 0 || m.done) continue;
+    m.done = true;
+    m.t = 0;
+    if (net.role === 'guest') continue;
+    const src = byId(m.owner);
+    for (const o of bodies()) {
+      if (!o || o.dead || o.team === m.team) continue;
+      if (!overlapBox(o, m.x, m.y, m.w, m.h)) continue;
+      hurt(o, m.dmg, {src, hid:m.hid, kb:4, meter:false});
+      if (m.slow) applySlow(o, 0.5, m.slow);
+    }
+    sfx('slam');
+    fx.push({x:m.x, y:m.y, r:Math.max(m.w, m.h) * 0.5, life:0.24, max:0.24, color:'#e23b3b'});
+  }
+  marks = marks.filter(m => !m.done);
+}
 function applySlow(t, mul, time) {
   if (!t || t.dead) return;
   if (t.slowT > 0 && (t.slowM || 1) < mul) { t.slowT = Math.max(t.slowT, time); return; }
@@ -1359,6 +1450,13 @@ function castGadget(e) {
   if (e.char === 'timer') {
     e.savedHp = e.hp;
     fx.push({x:CXx(e), y:CYy(e), r:0.8, life:0.18, max:0.18, color:'#fff'});
+    return true;
+  }
+  if (e.char === 'killer') {
+    e.veilT = 4;
+    e.veilStun = false;
+    e.veilFast = true;
+    fx.push({x:CXx(e), y:CYy(e), r:1.2, life:0.2, max:0.2, color:'#8b93a0'});
     return true;
   }
   return false;
@@ -1558,7 +1656,7 @@ function aimDir(e) {
   if (len < 0.2) { dx = e.facing || 1; dy = 0; len = 1; }
   return {x:dx / len, y:dy / len};
 }
-const CHARGE_WORD = {charger:'돌진', chainer:'갈고리', shifter:'분신', howler:'비명', graviter:'중력', connector:'분신', exploder:'폭발', explorer:'가속', spinner:'회전', timer:'기록'};
+const CHARGE_WORD = {charger:'돌진', chainer:'갈고리', shifter:'분신', howler:'비명', graviter:'중력', connector:'분신', exploder:'폭발', explorer:'가속', spinner:'회전', timer:'기록', killer:'표식'};
 function chargeBurst(e, hyper) {
   const col = (CHAR[e.char] && CHAR[e.char].color) || '#eceae4';
   fx.push({x:CXx(e), y:CYy(e), r:hyper ? 2.2 : 1.5, life:0.28, max:0.28, color:col, out:1});
@@ -1671,6 +1769,7 @@ function castCharge(e, hyper) {
     e.facing = dir.x >= 0 ? 1 : -1;
     return;
   }
+  if (e.char === 'killer') { plantMark(e, hyper); return; }
   if (e.char === 'timer') {
     if (hyper) { fillAllyHyper(e); return; }
     e.teamSnap = fighters.filter(f => f.team === e.team && !f.dead).map(f => ({
@@ -2005,6 +2104,25 @@ function updateSkill(e, inp, dt) {
         if (!e.ai) sfx('dash');
       }
     }
+  } else if (e.char === 'killer') {
+    if (inp.lPressed && e.cd.l <= 0) {
+      const hid = 'kl' + e.id + ':' + (++NID);
+      for (const o of enemiesOf(e)) {
+        if (!overlapBox(o, CXx(e), CYy(e), 2, 2)) continue;
+        const back = killerBehind(e, o);
+        hurt(o, back ? 10 : 3, {src:e, hid, kb:back ? 5 : 2, meter:back ? 1 : 0.5});
+      }
+      e.cd.l = 2.5;
+      markAttack(e);
+      fx.push({x:CXx(e), y:CYy(e), r:1, life:0.14, max:0.14, color:'#d0d4dc'});
+    }
+    if (inp.rPressed && e.cd.r <= 0) {
+      e.veilT = 2;
+      e.veilStun = true;
+      e.veilFast = false;
+      e.cd.r = 10;
+      markAttack(e, true);
+    }
   }
   return '';
 }
@@ -2130,6 +2248,11 @@ function aiInp(e) {
     if (dist > 3) toward();
     if (!(e.bombT > 0) && e.cd.l <= 0 && dist < 8 && !e._pl) inp.lmb = true;
     if (e.bombT > 0 && e.bombT < 0.45 && !(e.backT > 0) && e.cd.r <= 0 && dist > 1.2 && dist <= 5.2 && !e._pr) inp.rmb = true;
+  } else if (e.char === 'killer') {
+    if (e.veilT > 0) toward();
+    else if (dist > 1.3) toward();
+    if (!(e.veilT > 0) && e.cd.l <= 0 && dist < 1.7 && !e._pl) inp.lmb = true;
+    if (!(e.veilT > 0) && e.cd.r <= 0 && dist < 2.4 && dist > 0.7 && !e._pr) inp.rmb = true;
   }
   aiCastRoll(e, inp);
   return finalizeInp(e, inp);
@@ -2138,6 +2261,7 @@ function aiInp(e) {
 function updateFighter(e, inp, dt) {
   if (e.dead) {
     e.bombT = 0; e.backT = 0; e.howlT = 0;
+    e.veilT = 0; e.veilStun = false; e.veilFast = false;
     e.vx *= 0.8; moveBody(e, dt); return;
   }
   for (const k of ['l', 'r', 'ch']) e.cd[k] = Math.max(0, e.cd[k] - dt);
@@ -2158,6 +2282,7 @@ function updateFighter(e, inp, dt) {
   e.trailT = Math.max(0, (e.trailT || 0) - dt);
   if (!(e.trailT > 0) && !(e.chgT > 0)) e.trail = null;
   tickTimer(e, dt);
+  tickVeil(e, dt);
   if (e.stopT > 0) {
     e.stopT = Math.max(0, e.stopT - dt);
     e.vx = 0; e.vy = 0; e.dashT = 0;
@@ -2629,9 +2754,10 @@ function beginBoss() {
 }
 
 function resetWorld() {
-  fighters = []; mobs = []; bosses = []; projs = []; zones = []; fx = []; nums = []; sums = [];
+  fighters = []; mobs = []; bosses = []; projs = []; zones = []; marks = []; fx = []; nums = []; sums = [];
   T = 0; shake = 0;
 }
+function armCount() { if (game) game.count = 3; }
 function teamSpawnX(team, index, count) {
   if (count <= 1) return team === 0 ? 6 : BW - 8;
   const left = [4.2, 7.6, 14.6];
@@ -2672,6 +2798,7 @@ function startTeam(players) {
     setup:{type:net.role ? 'duel' : 'team', players:saved}
   };
   net.myTeam = me ? me.team : 0;
+  armCount();
   S.screen = 'battle'; S.pause = false; nameEl.blur();
 }
 function rollChar() { return CHARS[Math.floor(Math.random() * CHARS.length)].id; }
@@ -2773,6 +2900,7 @@ function startBoss(char, which) {
     setup:{type:'boss', char:char || 'charger', which:bosses[0].sub}
   };
   net.myTeam = 0;
+  armCount();
   S.screen = 'battle'; S.pause = false; nameEl.blur();
 }
 function reviveFighter(f) {
@@ -2808,6 +2936,9 @@ function reviveFighter(f) {
   f.savedHp = -1;
   f.howlT = 0;
   f.markT = 0;
+  f.veilT = 0;
+  f.veilStun = false;
+  f.veilFast = false;
   f.chgT = 0;
   f.spinGo = 0;
   f.teamSnap = null;
@@ -3336,6 +3467,7 @@ function startDuel(c1, c2, opt = {}) {
     setup:{type:'duel', c1, c2, opt}
   };
   net.myTeam = opt.myTeam || 0;
+  armCount();
   S.screen = 'battle'; S.pause = false; nameEl.blur();
 }
 function startRaid(char, which, stage, asBoss, opt = {}) {
@@ -3363,6 +3495,7 @@ function startRaid(char, which, stage, asBoss, opt = {}) {
   net.myTeam = 0;
   if (asBoss) beginBoss();
   else setupWave();
+  armCount();
   S.screen = 'battle'; S.pause = false; nameEl.blur();
 }
 
@@ -3414,18 +3547,7 @@ function adoptGuestPos(e) {
   if (e._netSeq === r.seq) return;
   e._netSeq = r.seq;
   const gap = Math.hypot(r.x - e.x, r.y - e.y);
-  const down = !!(r.lmb || r.rmb || r.throw);
-  const attack = down || down !== !!e._held || (r.tapL || 0) !== (e._tapL || 0) || (r.tapR || 0) !== (e._tapR || 0) || (r.tapF || 0) !== (e._tapF || 0) || (r.tapQ || 0) !== (e._tapQ || 0) || (r.tapE || 0) !== (e._tapE || 0) || (r.tapH || 0) !== (e._tapH || 0);
-  e._held = down;
-  e._tapL = r.tapL || 0;
-  e._tapR = r.tapR || 0;
-  e._tapF = r.tapF || 0;
-  e._tapQ = r.tapQ || 0;
-  e._tapE = r.tapE || 0;
-  e._tapH = r.tapH || 0;
-  const sp = Math.hypot(r.vx || 0, r.vy || 0);
-  const ahead = sp > 1 && (e.x - r.x) * (r.vx || 0) + (e.y - r.y) * (r.vy || 0) > 0;
-  if (!attack && ahead && gap < 1.5) return;
+  if (gap < 2.4) return;
   e.x = r.x;
   e.y = r.y;
   if (typeof r.vx === 'number') e.vx = r.vx;
@@ -3440,6 +3562,10 @@ function simulate(dt) {
   tickTip(dt);
   if (game.goal) tickGoal(dt);
   if (game.over || game.goal) return;
+  if (game.count > 0) {
+    game.count = Math.max(0, game.count - dt);
+    return;
+  }
   const cam = camera();
   const inputs = fighters.map((e, i) => {
     if (e.dead) return blankInp(e);
@@ -3470,6 +3596,7 @@ function simulate(dt) {
   for (const b of bosses) updateBoss(b, dt);
   for (const p of projs) updateProj(p, dt);
   for (const z of zones) updateZone(z, dt);
+  tickMarks(dt);
   projs = projs.filter(p => p.life > 0 && p.y > -2 && p.y < BH + 4);
   zones = zones.filter(z => z.life > 0);
   mobs = mobs.filter(m => !m.dead || (m.flash > 0));
@@ -3707,6 +3834,13 @@ function paintFighter(id, ph, flash, bob, echo, pose) {
     ctx.moveTo(pw * 0.52, -ph * 0.5);
     ctx.lineTo(pw * 0.6, -ph * 0.48);
     ctx.stroke();
+  } else if (id === 'killer') {
+    ctx.beginPath();
+    ctx.moveTo(pw * 0.18, -ph * 0.62);
+    ctx.lineTo(pw * 0.78, -ph * 0.28);
+    ctx.moveTo(pw * 0.62, -ph * 0.22);
+    ctx.lineTo(pw * 0.9, -ph * 0.34);
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -3770,6 +3904,10 @@ function drawActor(e, cam) {
   ctx.translate(Math.round(feet.x + pw / 2), Math.round(feet.y));
   if (e.facing < 0) ctx.scale(-1, 1);
   ctx.globalAlpha = e.dead ? 0.35 : e.iframe > 0 && Math.sin(T * 40) > 0 ? 0.55 : 1;
+  if (!e.dead && e.veilT > 0) {
+    const me = myFighter();
+    ctx.globalAlpha = me && (e === me || e.team === me.team) ? 0.34 : 0.07;
+  }
   ctx.fillStyle = 'rgba(0,0,0,.35)';
   ctx.beginPath(); ctx.ellipse(0, 3, pw * 0.42, 5, 0, 0, 7); ctx.fill();
   if (e.kind === 'boss' && e.sub === 'slime') {
@@ -4024,8 +4162,9 @@ function playerPlate(e, side, keys, dy) {
   const nameY = 14 + dy + rows * box.row + (e.bonus > 0 ? box.row + 2 : 4);
   const need = CHARGE_NEED[e.char];
   const ready = need && (e.gadLv || 0) >= 9;
-  const leftHits = ready ? Math.max(0, need - (e.charge || 0)) : 0;
-  const prefix = ready ? (leftHits ? String(leftHits) : 'E') : '';
+  const leftNum = ready ? chargeNum(need - (e.charge || 0)) : '';
+  const prefix = ready ? (leftNum || 'E') : '';
+  const leftHits = !!leftNum;
   const label = prefix ? (prefix + '  ' + e.name) : e.name;
   ctx.font = '500 13px Malgun Gothic, sans-serif';
   const nameW = ctx.measureText(e.name).width;
@@ -4082,6 +4221,21 @@ function playerPlate(e, side, keys, dy) {
     if (wait) text(e.gadCd.toFixed(1), gx + 108, yy, 12, '#e23b3b');
   }
 }
+function chargeNum(n) {
+  const v = Math.round(Math.max(0, n) * 10) / 10;
+  if (v <= 0) return '';
+  return Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1);
+}
+function statusLabel(e) {
+  if (!e || e.dead) return '';
+  const bits = [];
+  if (e.stopT > 0) bits.push('기절');
+  if (e.slowT > 0) bits.push('둔화');
+  if (e.veilT > 0) bits.push('투명');
+  if (e.blindT > 0) bits.push('실명');
+  if (e.markT > 0) bits.push('표식');
+  return bits.join('  ');
+}
 function teamWord(e) {
   if (!game || (game.mode !== 'duel' && game.mode !== 'gem' && game.mode !== 'ball' && game.mode !== 'hill') || !e || e.kind !== 'fighter' || e.dead) return '';
   if (fighters.length < 2) return '';
@@ -4091,8 +4245,13 @@ function teamWord(e) {
 }
 function drawTeamTag(e, cam) {
   const word = teamWord(e);
-  if (!word) return;
+  const stat = statusLabel(e);
+  const me = myFighter();
+  if (e.veilT > 0 && me && e !== me && e.team !== me.team) return;
+  if (!word && !stat) return;
   const head = w2s(CXx(e), e.y + e.h, cam);
+  if (stat) text(stat, head.x, head.y - (word ? 34 : 18), 12, '#e23b3b', 'center');
+  if (!word) return;
   const ally = word === '아군';
   const col = ally ? '#eceae4' : '#e23b3b';
   text(word, head.x, head.y - 18, 12, col, 'center');
@@ -4330,8 +4489,10 @@ function drawChains(cam) {
       ctx.stroke();
     }
     if (e.stopT > 0) {
-      const p = w2s(CXx(e), e.y + e.h + 0.35, cam);
-      text('멈춤', p.x, p.y, 12, '#e23b3b', 'center');
+      const p = w2s(CXx(e), e.y + e.h * 0.55, cam);
+      ctx.strokeStyle = '#e23b3b';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(p.x - 10, p.y - 16, 20, 20);
     }
     if (e.iframe > 0 || e.gadCast > 0 || e.guardT > 0) {
       const p = w2s(CXx(e), e.y + e.h + 0.72, cam);
@@ -4659,6 +4820,15 @@ function renderBattle() {
     ctx.fillStyle = 'rgba(120,140,255,.28)';
     ctx.beginPath(); ctx.arc(p.x, p.y, z.r * cam.z, 0, 7); ctx.fill();
   }
+  for (const m of marks) {
+    if (!(m.t > 0)) continue;
+    const a = w2s(m.x - m.w / 2, m.y - m.h / 2, cam);
+    const b = w2s(m.x + m.w / 2, m.y + m.h / 2, cam);
+    ctx.strokeStyle = '#e23b3b';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(a.x, b.y, b.x - a.x, a.y - b.y);
+    text(m.t >= 1 ? String(Math.ceil(m.t)) : m.t.toFixed(1), (a.x + b.x) / 2, b.y - 8, 13, '#e23b3b', 'center');
+  }
   for (const f of fx) {
     const p = w2s(f.x, f.y, cam);
     ctx.globalAlpha = Math.max(0, f.life / f.max);
@@ -4691,6 +4861,7 @@ function renderBattle() {
   drawVision(cam);
   drawObjectives(cam);
   drawHUD(cam);
+  if (game && game.count > 0) text(String(Math.ceil(game.count)), W / 2, H / 2, 96, '#eceae4', 'center');
   if (game && game.goal) {
     const gy = Math.max(148, H * 0.22);
     const who = game.goal.name || '';
@@ -4965,12 +5136,12 @@ function frameMenu() {
   } else if (S.screen === 'aimode') {
     showName(false);
     text('AI 대전', x, 88, 26, '#eceae4');
-    text('팀전은 내 캐릭터만 고릅니다. 나머지는 각자 무작위로 나옵니다.', x, 126, 14, '#8d8a82');
+    text('1대1 상대와 팀의 나머지는 무작위로 나옵니다.', x, 126, 14, '#8d8a82');
     let y = 164;
     const head = (s) => { text(s, x, y, 13, '#8d8a82'); y += 22; };
     const item = (s, fn) => { button(x, y, 260, 36, s, fn); y += 42; };
     head('대전');
-    item('1대1', () => openPick('내 캐릭터', c => { S.me = c; openPick('AI 캐릭터', f => startDuel(c, f, {ai:true, name2:'AI'})); }));
+    item('1대1', () => openPick('내 캐릭터', c => { S.me = c; const foe = rollChar(); startDuel(c, foe, {ai:true, name2:charOf(foe).name}); }));
     item('2대2', () => openPick('내 캐릭터', me => startAiTeam(4, me)));
     item('3대3', () => openPick('내 캐릭터', me => startAiTeam(6, me)));
     y += 6;
@@ -4997,6 +5168,7 @@ function frameMenu() {
       ['전투', [
         ['체력', '플레이어 20, 적 10, 핀트 5. 하트 하나당 2'],
         ['금색 하트', '추가 체력. 맞으면 이쪽이 먼저 깎임'],
+        ['시작', '대전 전에 3초를 센다'],
         ['회복', '3초 동안 안 싸우면 천천히'],
         ['시야', '7칸 밖은 안 보임'],
         ['잡몹', '대전에서만. 잡으면 이속, 회복, 추가 체력'],
@@ -5188,12 +5360,14 @@ function frameMenu() {
     y += half * 50 + 8;
     text('캐릭터', x, y, 13, '#8d8a82');
     y += 18;
+    const per = 5;
+    const charRows = Math.ceil(CHARS.length / per);
     CHARS.forEach((c, i) => {
-      const col = i % 5;
-      const row = Math.floor(i / 5);
+      const col = i % per;
+      const row = Math.floor(i / per);
       button(x + col * 104, y + row * 40, 96, 32, c.name, () => lobbyChar(c.id), {on:mine && mine.char === c.id, fs:13, align:'center', pad:0});
     });
-    y += 88;
+    y += charRows * 40 + 8;
     if (net.role === 'host') {
       button(x, y, 120, 34, '잼 그랩', () => setObjective('gem'), {on:room.mode === 'gem'});
       button(x + 128, y, 140, 34, '배스킷 볼', () => setObjective('ball'), {on:room.mode === 'ball'});
@@ -5516,8 +5690,10 @@ async function startOnline() {
     const list = orderedPlayers(room);
     if (list.length < roomNeed(room)) return;
     net.room = room;
+    const playId = Date.now();
     room.status = 'play';
-    await fbReq('PATCH', '/rooms/' + net.code, {status:'play', ping:Date.now()});
+    room.playId = playId;
+    await fbReq('PATCH', '/rooms/' + net.code, {status:'play', playId, ping:Date.now()});
     beginOnlineGame(room);
   } catch (e) { fbFail(e); }
   });
@@ -5533,6 +5709,7 @@ function restartOnline() {
 function beginOnlineGame(room) {
   if (net.playing) return;
   net.holdLobby = false;
+  net.playId = room.playId || net.playId || 0;
   net.role = net.role || 'host';
   const list = orderedPlayers(room);
   startTeam(list);
@@ -5702,7 +5879,7 @@ async function pollQueue() {
         const room = {
           host:members[0], guest:members[1], players:seatMap(members), size,
           mode:S.qmode, raid:S.qraid || 'slime', stage:1,
-          status:S.qmode === 'raid' ? 'lobby' : 'play', ping:Date.now()
+          status:S.qmode === 'raid' ? 'lobby' : 'play', playId:Date.now(), ping:Date.now()
         };
         await fbReq('PUT', '/rooms/' + code, room);
         for (const m of members) await fbReq('PUT', '/queue/' + m.id + '/room', code);
@@ -5735,6 +5912,7 @@ function serF(e) {
     backX:+(e.backX || 0).toFixed(2), backY:+(e.backY || 0).toFixed(2),
     savedHp:e.savedHp >= 0 ? Math.round(e.savedHp) : -1,
     act:e.act || null, fused:e.fused || 0, haste:e.haste > 0 ? 1 : 0, boosting:!!e.boosting,
+    veilT:+(e.veilT || 0).toFixed(2), veilFast:e.veilFast ? 1 : 0,
     sk:e.statKill || 0, sd:e.statDie || 0, so:e.statOut || 0, si:e.statIn || 0, sh:e.statHyper || 0, sc:e.statCharge || 0
   };
 }
@@ -5765,8 +5943,9 @@ function publishState() {
     projs:projs.slice(0, 80).map(p => ({type:p.type, x:+p.x.toFixed(2), y:+p.y.toFixed(2), vx:+p.vx.toFixed(2), vy:+p.vy.toFixed(2), grav:p.grav || 0, r:p.r, wide:p.wide || 0, team:p.team, owner:p.owner || 0, who:p.who || '', fuse:p.fuse || 0, pull:p.pull || 0})),
     sums:sums.filter(s => !s.dead).slice(0, 36).map(s => ({who:s.who || '', owner:s.owner || 0, team:s.team, slot:s.slot || 0, x:+s.x.toFixed(2), y:+s.y.toFixed(2), hp:s.hp || 0, maxHp:s.maxHp || 2, life:+(s.life || 0).toFixed(2), fixed:s.fixed ? 1 : 0, char:s.char || '', per:s.per || 0, noIframe:s.noIframe ? 1 : 0})),
     zones:zones.map(z => ({x:z.x, y:z.y, r:z.r, life:z.life})),
+    marks:marks.filter(m => m.t > 0).slice(0, 8).map(m => ({x:+m.x.toFixed(2), y:+m.y.toFixed(2), w:m.w, h:m.h, t:+m.t.toFixed(2), dmg:m.dmg, slow:m.slow || 0, team:m.team, owner:m.owner || 0, hid:m.hid || ''})),
     obj,
-    meta:{mode:game.mode, which:game.which, stage:game.stage, quota:game.quota, killed:game.killed, bossing:!!game.bossing, over:!!game.over, winTeam:game.winTeam}
+    meta:{mode:game.mode, which:game.which, stage:game.stage, quota:game.quota, killed:game.killed, bossing:!!game.bossing, over:!!game.over, winTeam:game.winTeam, count:+(game.count || 0).toFixed(2)}
   };
   const db = liveDb();
   if (db) {
@@ -5778,14 +5957,14 @@ function publishState() {
 function pumpPublish() {
   if (net.role !== 'host' || S.screen !== 'battle' || !game || !net.code) return;
   const now = performance.now();
-  if (liveDb()) {
-    if (net.pubAt && now - net.pubAt < 50) return;
+    if (liveDb()) {
+    if (net.pubAt && now - net.pubAt < 32) return;
     net.pubAt = now;
     publishState();
     return;
   }
   if (net.pubBusy) { net.pubDirty = true; return; }
-  if (net.pubAt && now - net.pubAt < 45) { net.pubDirty = true; return; }
+  if (net.pubAt && now - net.pubAt < 32) { net.pubDirty = true; return; }
   net.pubBusy = true;
   net.pubDirty = false;
   net.pubAt = now;
@@ -5901,7 +6080,7 @@ function stepGlide(e, dt) {
   const frame = Math.hypot(e._avx || 0, grav ? vy1 : 0) * dt + 0.05;
   if (dist < frame || dist > 3.2) { e.x = tx; e.y = ty; }
   else {
-    const k = 1 - Math.exp(-dt * 24);
+    const k = 1 - Math.exp(-dt * 36);
     e.x += dx * k;
     e.y += dy * k;
   }
@@ -5959,6 +6138,8 @@ function applySnap(s) {
       local.rushT = Math.max(local.rushT || 0, snapMe.rushT || 0);
       local.rushM = snapMe.rushM || local.rushM || 2;
       local.warpT = Math.max(local.warpT || 0, snapMe.warpT || 0);
+      local.veilT = Math.max(local.veilT || 0, snapMe.veilT || 0);
+      if (snapMe.veilFast) local.veilFast = true;
       if (place) {
         local.x = snapMe.x; local.y = snapMe.y;
         local.vx = snapMe.vx || 0; local.vy = snapMe.vy || 0;
@@ -5992,10 +6173,12 @@ function applySnap(s) {
   projs = remoteProjs.concat(mineProjs);
   sums = (s.sums || []).map(o => Object.assign({kind:'sum', w:0.72, h:0.72, dead:false, vx:0, vy:0, maxHp:2, flash:0, iframe:0, hp:2}, o));
   zones = s.zones || [];
+  if (s.marks) marks = s.marks;
   if (s.meta && game) {
     game.stage = s.meta.stage; game.quota = s.meta.quota; game.killed = s.meta.killed;
     game.bossing = s.meta.bossing; game.over = s.meta.over; game.winTeam = s.meta.winTeam;
     game.which = s.meta.which; game.mode = s.meta.mode;
+    if (s.meta.count != null) game.count = s.meta.count;
   }
   const o = s.obj;
   if (o && game) {
@@ -6053,14 +6236,18 @@ async function pollOnline() {
           await writeSeats(kept, {host:hostOf(kept), size: room.mode === 'raid' ? 2 : (room.size || size)});
         }
       } else if (!orderedPlayers(room).some(p => p.id === myId) && !(room.host && room.host.id === myId)) { exitRoom(); return; }
-      if (room.status === 'play') {
-        if (!net.holdLobby) beginOnlineGame(net.room);
+      if (room.status === 'play' && room.playId && room.playId !== net.playId) {
+        net.holdLobby = false;
+        beginOnlineGame(room);
+      } else if (room.status === 'play') {
+        if (!net.holdLobby) beginOnlineGame(room);
       } else net.holdLobby = false;
     } else if (S.screen === 'battle' && net.role === 'host') {
       const all = await fbReq('GET', '/rooms/' + net.code + '/in') || {};
       if (all && typeof all === 'object') Object.entries(all).forEach(([id, inp]) => acceptOne(id, inp));
     } else if (S.screen === 'battle' && net.role === 'guest') {
-      const fresh = net.snapAt && Date.now() - net.snapAt < 800;
+      const ended = game && game.over;
+      const fresh = !ended && net.snapAt && Date.now() - net.snapAt < 800;
       if (fresh) {
         const status = await fbReq('GET', '/rooms/' + net.code + '/status');
         if (status !== 'play') {
@@ -6077,6 +6264,11 @@ async function pollOnline() {
         const room = await fbReq('GET', '/rooms/' + net.code);
         if (!room || !room.host) { exitRoom(); return; }
         net.room = room;
+        if (room.status === 'play' && room.playId && room.playId !== net.playId) {
+          net.holdLobby = false;
+          beginOnlineGame(room);
+          return;
+        }
         if (room.status !== 'play') {
           net.playing = false;
           net.holdLobby = false;
@@ -6095,6 +6287,7 @@ async function pollOnline() {
 }
 
 function predict(dt) {
+  if (game && game.count > 0) return;
   tickTip(dt);
   const me = fighters.find(f => f.owner === myId);
   if (me && !me.dead && !(game && (game.over || game.goal))) {
@@ -6175,7 +6368,8 @@ function loop(now) {
   }
   if ((S.screen === 'lobby' || (S.screen === 'battle' && net.role)) && net.code) {
     net.inAcc += dt;
-    const step = S.screen === 'battle' ? (net.unsub ? 1.2 : 0.09) : 0.28;
+    const ended = S.screen === 'battle' && game && game.over;
+    const step = S.screen === 'battle' && !ended ? (net.unsub ? 1.2 : 0.05) : 0.28;
     if (net.inAcc > step) { net.inAcc = 0; pollOnline(); }
   }
   if (net.role === 'guest' && S.screen === 'battle' && net.code) {
