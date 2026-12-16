@@ -212,7 +212,7 @@ const CHARS = [
   {id:'explorer', name:'익스플로러', color:'#6aaa84', l:'홀드하면 가속', r:'곡사 활', tip:''},
   {id:'spinner', name:'스피너', color:'#d4d0c8', l:'홀드하면 회전베기', r:'짧은 이동', tip:''},
   {id:'timer', name:'타이머', color:'#d08a6a', l:'2초 뒤 폭발', r:'5칸 이동', tip:'터지기 직전에 들어가서 터트리고 돌아온다'},
-  {id:'killer', name:'킬러', color:'#8b93a0', l:'4×4, 등 뒤 10', r:'2초 투명 후 기절', tip:'정면은 3. 좌클릭 2.5초, 우클릭 10초'}
+  {id:'killer', name:'킬러', color:'#8b93a0', l:'6×6, 등 뒤 10', r:'2초 투명 후 기절', tip:'정면은 3. 좌클릭 2.5초, 우클릭 10초'}
 ];
 const GAD = {
   charger:'주변 4칸, 2피해, 이속 -10%',
@@ -2108,13 +2108,13 @@ function updateSkill(e, inp, dt) {
     if (inp.lPressed && e.cd.l <= 0) {
       const hid = 'kl' + e.id + ':' + (++NID);
       for (const o of enemiesOf(e)) {
-        if (!overlapBox(o, CXx(e), CYy(e), 4, 4)) continue;
+        if (!overlapBox(o, CXx(e), CYy(e), 6, 6)) continue;
         const back = killerBehind(e, o);
         hurt(o, back ? 10 : 3, {src:e, hid, kb:back ? 5 : 2, meter:back ? 1 : 0.5});
       }
       e.cd.l = 2.5;
       markAttack(e);
-      fx.push({kind:'box', x:CXx(e), y:CYy(e), w:4, h:4, life:0.14, max:0.14, color:'#d0d4dc'});
+      fx.push({kind:'box', x:CXx(e), y:CYy(e), w:6, h:6, life:0.14, max:0.14, color:'#d0d4dc'});
     }
     if (inp.rPressed && e.cd.r <= 0) {
       e.veilT = 2;
@@ -2250,8 +2250,8 @@ function aiInp(e) {
     if (e.bombT > 0 && e.bombT < 0.45 && !(e.backT > 0) && e.cd.r <= 0 && dist > 1.2 && dist <= 5.2 && !e._pr) inp.rmb = true;
   } else if (e.char === 'killer') {
     if (e.veilT > 0) toward();
-    else if (dist > 2.6) toward();
-    if (!(e.veilT > 0) && e.cd.l <= 0 && dist < 3.2 && !e._pl) inp.lmb = true;
+    else if (dist > 3.6) toward();
+    if (!(e.veilT > 0) && e.cd.l <= 0 && dist < 4.2 && !e._pl) inp.lmb = true;
     if (!(e.veilT > 0) && e.cd.r <= 0 && dist < 2.4 && dist > 0.7 && !e._pr) inp.rmb = true;
   }
   aiCastRoll(e, inp);
