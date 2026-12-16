@@ -2107,14 +2107,17 @@ function updateSkill(e, inp, dt) {
   } else if (e.char === 'killer') {
     if (inp.lPressed && e.cd.l <= 0) {
       const hid = 'kl' + e.id + ':' + (++NID);
+      let hit = 0, deep = false;
       for (const o of enemiesOf(e)) {
         if (!overlapBox(o, CXx(e), CYy(e), 6, 6)) continue;
         const back = killerBehind(e, o);
-        hurt(o, back ? 10 : 3, {src:e, hid, kb:back ? 5 : 2, meter:back ? 1 : 0.5});
+        if (hurt(o, back ? 10 : 3, {src:e, hid, kb:back ? 8 : 3, meter:back ? 1 : 0.5})) { hit++; if (back) deep = true; }
       }
       e.cd.l = 2.5;
-      markAttack(e);
-      fx.push({kind:'box', x:CXx(e), y:CYy(e), w:6, h:6, life:0.14, max:0.14, color:'#d0d4dc'});
+      markAttack(e, true);
+      if (!e.ai) sfx(deep ? 'slam' : 'shot');
+      if (hit) shake = Math.min(14, shake + (deep ? 9 : 5));
+      fx.push({kind:'slash', x:CXx(e), y:CYy(e), w:6, h:6, life:0.26, max:0.26, deep:deep ? 1 : 0});
     }
     if (inp.rPressed && e.cd.r <= 0) {
       e.veilT = 2;
@@ -4807,6 +4810,27 @@ function drawScoreboard(title) {
   });
   return {y: y + 16, x: left + Math.max(0, Math.round((tableW - 220) / 2))};
 }
+function drawSlash(f, cam) {
+  const a = w2s(f.x - f.w / 2, f.y - f.h / 2, cam);
+  const b = w2s(f.x + f.w / 2, f.y + f.h / 2, cam);
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  const w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+  const u = Math.max(0, f.life / f.max);
+  ctx.save();
+  ctx.globalAlpha = u;
+  ctx.strokeStyle = f.deep ? '#e23b3b' : '#8b93a0';
+  ctx.lineWidth = f.deep ? 3 : 2;
+  ctx.strokeRect(x, y, w, h);
+  ctx.strokeStyle = '#eceae4';
+  ctx.lineWidth = f.deep ? 4 : 2.5;
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.14, y + h * 0.22);
+  ctx.lineTo(x + w * 0.86, y + h * 0.78);
+  ctx.moveTo(x + w * 0.86, y + h * 0.22);
+  ctx.lineTo(x + w * 0.14, y + h * 0.78);
+  ctx.stroke();
+  ctx.restore();
+}
 function renderBattle() {
   const cam = camera();
   ctx.save();
@@ -4830,6 +4854,7 @@ function renderBattle() {
     text(m.t >= 1 ? String(Math.ceil(m.t)) : m.t.toFixed(1), (a.x + b.x) / 2, b.y - 8, 13, '#e23b3b', 'center');
   }
   for (const f of fx) {
+    if (f.kind === 'slash') continue;
     const p = w2s(f.x, f.y, cam);
     ctx.globalAlpha = Math.max(0, f.life / f.max);
     ctx.strokeStyle = f.color; ctx.lineWidth = f.kind === 'line' ? 2 : 3;
@@ -4851,6 +4876,7 @@ function renderBattle() {
   }
   drawBossTell(cam);
   for (const e of [...mobs, ...bosses, ...fighters]) drawActor(e, cam);
+  for (const f of fx) if (f.kind === 'slash') drawSlash(f, cam);
   drawSums(cam);
   drawChains(cam);
   for (const p of projs) drawProj(p, cam);
