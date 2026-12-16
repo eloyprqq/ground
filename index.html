@@ -259,7 +259,7 @@ const HYPER_TEXT = {
   explorer:'7초 동안 속도가 200%가 된다.\n화살은 7피해, 가젯과 같은 크기',
   spinner:'같은 전진이다.\n10칸을 가고, 0.5초마다 8피해',
   timer:'아군의 궁극기를 바로 채운다.\n궁이 없는 아군은 체력을 가득 채운다',
-  killer:'표식이 10×10이 된다.\n0.5초 뒤 20피해'
+  killer:'표식이 10×10이 된다.\n1.5초 뒤 19피해'
 };
 
 const BW = 46, BH = 14;
@@ -1335,7 +1335,7 @@ function plantMark(e, hyper) {
   const ay = e.aimY == null ? CYy(e) : e.aimY;
   marks.push({
     x:clamp(ax, 1, BW - 1), y:Math.max(1.2, ay), w, h:w,
-    t:hyper ? 0.5 : 2, dmg:hyper ? 20 : 15, slow:hyper ? 0 : 5,
+    t:hyper ? 1.5 : 2, dmg:hyper ? 19 : 15, slow:hyper ? 0 : 5,
     team:e.team, owner:e.id, hid:'km' + e.id + ':' + (++NID)
   });
   fx.push({x:clamp(ax, 1, BW - 1), y:Math.max(1.2, ay), r:0.4, life:0.16, max:0.16, color:'#e23b3b'});
