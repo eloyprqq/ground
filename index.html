@@ -265,25 +265,23 @@ const HYPER_TEXT = {
 const BW = 66.4, BH = 14;
 const SOLIDS = [
   {x:11.2, y:1, w:1.45, h:3.2},
-  {x:21.0, y:1, w:1.4, h:3.2},
-  {x:43.6, y:1, w:1.4, h:3.2},
+  {x:22.9, y:1, w:1.45, h:3.2},
+  {x:42.3, y:1, w:1.45, h:3.2},
   {x:53.75, y:1, w:1.45, h:3.2}
 ];
 const PLATS = [
   {x:1.4, y:2.85, w:8.4},
   {x:3.4, y:5.65, w:6.0},
   {x:1.8, y:8.45, w:4.4},
-  {x:13.2, y:2.6, w:7.6},
-  {x:14.6, y:7.55, w:4.0},
-  {x:18.4, y:5.2, w:6.5},
-  {x:22.8, y:3.65, w:20.4},
-  {x:23.2, y:2.15, w:6.4},
-  {x:24.4, y:6.75, w:17.6},
-  {x:29.6, y:9.2, w:7.2},
-  {x:36.8, y:2.15, w:6.4},
-  {x:41.5, y:5.2, w:6.5},
-  {x:45.6, y:2.6, w:7.6},
-  {x:47.8, y:7.55, w:4.0},
+  {x:13.1, y:2.85, w:8.4},
+  {x:15.1, y:5.65, w:6.0},
+  {x:13.5, y:8.45, w:4.4},
+  {x:24.8, y:3.65, w:16.8},
+  {x:28.2, y:6.75, w:10.0},
+  {x:31.0, y:9.35, w:5.0},
+  {x:44.35, y:5.75, w:6.2},
+  {x:45.15, y:2.85, w:8.4},
+  {x:48.15, y:8.55, w:4.6},
   {x:56.6, y:2.85, w:8.4},
   {x:55.8, y:5.75, w:6.2},
   {x:59.6, y:8.55, w:4.6}
@@ -291,10 +289,10 @@ const PLATS = [
 const HILL = {x:30.2, y:3.65, w:6};
 const ORBS = [
   {x:5.0, y:3.85},
-  {x:17.2, y:3.8},
+  {x:16.7, y:3.85},
   {x:33.2, y:4.75},
   {x:33.6, y:7.95},
-  {x:49.2, y:3.8},
+  {x:49.15, y:3.9},
   {x:60.6, y:3.9}
 ];
 
@@ -1214,6 +1212,10 @@ function moveBody(e, dt) {
     e.vx += (e.pullX - e.x) * Math.min(1, dt * 8);
     e.vy += (e.pullY - e.y) * Math.min(1, dt * 8);
   }
+  if (e.drop && e.y > 1.2) {
+    e.vy = Math.min(e.vy, -3);
+    if (e.onGround) e.y -= 0.08;
+  }
   e.vx = clamp(e.vx, -22, 22);
   e.vy = clamp(e.vy, -24, 18);
   e.wall = 0;
@@ -1234,7 +1236,7 @@ function moveBody(e, dt) {
   e.y += e.vy * dt;
   let grounded = false;
   if (e.y < 1) { e.y = 1; e.vy = 0; grounded = true; }
-  if (e.vy <= 0) {
+  if (e.vy <= 0 && !e.drop) {
     for (const p of PLATS) {
       if (e.x + e.w > p.x + 0.08 && e.x < p.x + p.w - 0.08 && oy >= p.y - 0.02 && e.y <= p.y && oy - e.y < 1.6) {
         e.y = p.y; e.vy = 0; grounded = true;
@@ -2171,7 +2173,7 @@ function humanInp(e, who, cam) {
   const inp = {left:false, right:false, jump:false, lmb:false, rmb:false, gad:false, aimX:e.x + 2, aimY:e.y + 1};
   if (who === 'p1') {
     inp.left = !!(keys.KeyA || keys.ArrowLeft); inp.right = !!(keys.KeyD || keys.ArrowRight); inp.jump = !!(keys.Space || keys.ArrowUp);
-    inp.lmb = mouse.l; inp.rmb = mouse.r; inp.gad = !!keys.KeyQ;
+    inp.lmb = mouse.l; inp.rmb = mouse.r; inp.gad = !!keys.KeyQ; inp.drop = !!keys.KeyG;
     inp.chg = !!keys.KeyE; inp.hyper = !!(keys.ShiftLeft || keys.ShiftRight);
     const w = s2w(mouse.x, mouse.y, cam);
     inp.aimX = w.x; inp.aimY = w.y;
@@ -2284,6 +2286,7 @@ function aiInp(e) {
 }
 
 function updateFighter(e, inp, dt) {
+  e.drop = !!(inp && inp.drop);
   if (e.dead) {
     e.bombT = 0; e.backT = 0; e.howlT = 0;
     e.veilT = 0; e.veilStun = false; e.veilFast = false;
@@ -2785,8 +2788,8 @@ function resetWorld() {
 function armCount() { if (game) game.count = 1.5; }
 function teamSpawnX(team, index, count) {
   if (count <= 1) return team === 0 ? 6 : BW - 8;
-  const left = [4.2, 7.6, 16.7];
-  const right = [BW - 7, BW - 10.2, 46.7];
+  const left = [4.2, 7.6, 14.6];
+  const right = [BW - 7, BW - 10.2, BW - 15.8];
   const row = team === 0 ? left : right;
   return row[index] != null ? row[index] : row[row.length - 1];
 }
@@ -5235,6 +5238,7 @@ function frameMenu() {
     const blocks = [
       ['조작', [
         ['이동', 'A  D. 위아래 키는 없음'],
+        ['하강', 'G. 밟고 있는 발판 아래로'],
         ['점프', 'Space. 한 번 더 누르면 두 번'],
         ['기술', '마우스 방향. 좌클릭, 우클릭'],
         ['벽차기', '차져만. 벽을 보고 방향키와 Space'],
@@ -6067,14 +6071,14 @@ function takeRemote(e) {
   const r = id && net.remotes[id];
   const at = id && net.remoteAt[id];
   const fresh = !!(r && at && Date.now() - at < 1500);
-  const inp = {left:false, right:false, jump:false, lmb:false, rmb:false, gad:false, chg:false, hyper:false, throw:false, aimX:e.aimX || e.x + (e.facing || 1) * 2, aimY:e.aimY || e.y + 1};
+  const inp = {left:false, right:false, jump:false, lmb:false, rmb:false, gad:false, chg:false, hyper:false, throw:false, drop:false, aimX:e.aimX || e.x + (e.facing || 1) * 2, aimY:e.aimY || e.y + 1};
   if (!fresh) return finalizeInp(e, inp);
   const bag = net.taps[id] || (net.taps[id] = {ackL:0, ackR:0, ackJ:0, ackF:0, ackQ:0, ackE:0, ackH:0, gapL:false, gapR:false, gapJ:false, gapF:false, gapQ:false, gapE:false, gapH:false, ready:false});
   if (!bag.ready) {
     bag.ackL = r.tapL || 0; bag.ackR = r.tapR || 0; bag.ackJ = r.tapJ || 0; bag.ackF = r.tapF || 0; bag.ackQ = r.tapQ || 0; bag.ackE = r.tapE || 0; bag.ackH = r.tapH || 0;
     bag.ready = true;
   }
-  inp.left = !!r.left; inp.right = !!r.right; inp.jump = !!r.jump;
+  inp.left = !!r.left; inp.right = !!r.right; inp.jump = !!r.jump; inp.drop = !!r.drop;
   inp.lmb = !!r.lmb; inp.rmb = !!r.rmb;
   if (typeof r.aimX === 'number') inp.aimX = r.aimX;
   if (typeof r.aimY === 'number') inp.aimY = r.aimY;
@@ -6109,7 +6113,7 @@ function pumpInput() {
   const w = s2w(mouse.x, mouse.y, cam);
   const body = {
     left:!!(keys.KeyA || keys.ArrowLeft), right:!!(keys.KeyD || keys.ArrowRight),
-    jump:!!(keys.Space || keys.ArrowUp), lmb:mouse.l, rmb:mouse.r, throw:!!keys.KeyF,
+    jump:!!(keys.Space || keys.ArrowUp), lmb:mouse.l, rmb:mouse.r, throw:!!keys.KeyF, drop:!!keys.KeyG,
     id:myId, tapL:netTap.l, tapR:netTap.r, tapJ:netTap.j, tapF:netTap.f, tapQ:netTap.q, tapE:netTap.e, tapH:netTap.h, seq:++net.outSeq,
     aimX:+w.x.toFixed(2), aimY:+w.y.toFixed(2), ts:Date.now(),
     x:+me.x.toFixed(2), y:+me.y.toFixed(2), vx:+(me.vx || 0).toFixed(2), vy:+(me.vy || 0).toFixed(2), g:me.onGround ? 1 : 0
@@ -6450,7 +6454,7 @@ function loop(now) {
   }
   if (net.role === 'guest' && S.screen === 'battle' && net.code) {
     net.inSend = (net.inSend || 0) + dt;
-    const sig = (keys.KeyA || keys.ArrowLeft ? 'L' : '') + (keys.KeyD || keys.ArrowRight ? 'R' : '') + (keys.Space || keys.ArrowUp ? 'J' : '') + (mouse.l ? 'M' : '') + (mouse.r ? 'N' : '') + (keys.KeyF ? 'F' : '') + (keys.KeyQ ? 'Q' : '') + (keys.KeyE ? 'E' : '') + (keys.ShiftLeft || keys.ShiftRight ? 'S' : '');
+    const sig = (keys.KeyA || keys.ArrowLeft ? 'L' : '') + (keys.KeyD || keys.ArrowRight ? 'R' : '') + (keys.Space || keys.ArrowUp ? 'J' : '') + (mouse.l ? 'M' : '') + (mouse.r ? 'N' : '') + (keys.KeyF ? 'F' : '') + (keys.KeyQ ? 'Q' : '') + (keys.KeyE ? 'E' : '') + (keys.ShiftLeft || keys.ShiftRight ? 'S' : '') + (keys.KeyG ? 'G' : '');
     if (net.inSend > 0.02 || sig !== net.inSig) {
       net.inSend = 0;
       net.inSig = sig;
