@@ -216,7 +216,7 @@ const CHARS = [
 ];
 const GAD = {
   charger:'주변 4칸, 2피해, 이속 -10%',
-  chainer:'길이 5 체인을 한 바퀴, 3초 멈춤',
+  chainer:'길이 5 체인을 한 바퀴, 1.5초 멈춤',
   shifter:'분신 3개. 남으면 6피해와 회복',
   howler:'8칸 안 표식, 1초 뒤 4피해, 이속 -30%',
   graviter:'모든 적을 가운데로, 4초 뒤 폭발',
@@ -1508,7 +1508,7 @@ function tickGadget(e, dt) {
         if (distSeg(CXx(o), CYy(o), x0, y0, x1, y1) < 0.8) {
           e._chainHit[o.id] = 1;
           sfx('stop');
-          o.stopT = Math.max(o.stopT || 0, 3);
+          o.stopT = Math.max(o.stopT || 0, 1.5);
           o.vx = 0; o.vy = 0;
         }
       }
