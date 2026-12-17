@@ -212,7 +212,7 @@ const CHARS = [
   {id:'explorer', name:'익스플로러', color:'#6aaa84', l:'홀드하면 가속', r:'곡사 활', tip:''},
   {id:'spinner', name:'스피너', color:'#d4d0c8', l:'홀드하면 회전베기', r:'짧은 이동', tip:''},
   {id:'timer', name:'타이머', color:'#d08a6a', l:'2초 뒤 폭발', r:'5칸 이동', tip:'터지기 직전에 들어가서 터트리고 돌아온다'},
-  {id:'killer', name:'킬러', color:'#8b93a0', l:'6×6, 같은 방향 10', r:'2초 투명, 2칸 기절', tip:'다른 방향은 3. 좌클릭 2.5초, 우클릭 10초'}
+  {id:'killer', name:'킬러', color:'#8b93a0', l:'6×6, 같은 방향 10', r:'4초 투명, 2칸 기절', tip:'다른 방향은 3. 좌클릭 2.5초, 우클릭 10초'}
 ];
 const GAD = {
   charger:'주변 4칸, 2피해, 이속 -10%',
@@ -245,7 +245,7 @@ const CHARGE = {
   explorer:'7초 동안, 좌클릭을 누르고 있는 동안\n속도가 100% 증가한다',
   spinner:'포인터 방향으로 8칸을 5초 동안 전진한다.\n8×8 범위에서 0.5초마다 4피해',
   timer:'아군의 체력, 위치, 쿨타임을 저장한다.\nE를 다시 누르면 그 값으로 돌아간다',
-  killer:'조준한 곳에 5×5 표식.\n2초 뒤 15피해, 5초 동안 이속 절반.\n같은 방향은 1, 다른 방향은 0.5씩 줄고 3이면 사용'
+  killer:'조준한 곳에 5×5 표식. 안은 이속 절반.\n2초 뒤 15피해, 5초 둔화. 무적을 뚫음.\n같은 방향은 1, 다른 방향은 0.5씩 줄고 3이면 사용'
 };
 const HYPER = {charger:1, chainer:1, shifter:1, howler:1, graviter:1, connector:1, exploder:1, explorer:1, spinner:1, timer:1, killer:1};
 const HYPER_TEXT = {
@@ -253,13 +253,13 @@ const HYPER_TEXT = {
   chainer:'같은 갈고리다.\n맞은 적을 자신에게 끌어온다',
   shifter:'분신 30개를 5초 소환한다.\n분신은 0.5초마다 원혼 1피해, 체력 2',
   howler:'주변 11칸에 풀차지 비명과 5피해.\n3초 멈춤, 4초 동안 이속 -50%',
-  graviter:'같은 중력이다.\n7초 멈춤, 자신의 속도는 150% 상승',
+  graviter:'같은 중력이다.\n3초 멈춤, 자신의 속도는 150% 상승',
   connector:'같은 분신이다.\n적마다 2마리, 체력 5. 공격이 게이지에 찬다',
   exploder:'10칸 안의 모든 적에게 14피해.\n3초 멈춤',
   explorer:'7초 동안 속도가 200%가 된다.\n화살은 7피해, 가젯과 같은 크기',
   spinner:'같은 전진이다.\n10칸을 가고, 0.5초마다 8피해',
   timer:'아군의 궁극기를 바로 채운다.\n궁이 없는 아군은 체력을 가득 채운다',
-  killer:'표식이 10×10이 된다.\n1.5초 뒤 19피해'
+  killer:'표식이 7×7이 된다. 안은 이속 절반.\n1.5초 뒤 19피해. 무적을 뚫음'
 };
 
 const BW = 46, BH = 14;
@@ -1009,7 +1009,7 @@ function hurt(t, amount, opt = {}) {
     if (t._hits[opt.hid]) return false;
     t._hits[opt.hid] = 1;
   }
-  if (t.iframe > 0 && !opt.dot) return false;
+  if (t.iframe > 0 && !opt.dot && !opt.pierce) return false;
   let dmg = amount;
   const atk = atkOf(opt.src);
   if (atk > 0) dmg = Math.max(1, Math.round(dmg * (100 + atk) / 100));
@@ -1250,6 +1250,7 @@ function speedMul(e) {
   else if (e.boosting) m *= (e.rushT > 0 && e.char === 'explorer') ? 2 : 1.5;
   if (e.rushT > 0 && e.char === 'graviter') m *= e.rushM || 2;
   if (e.veilFast && e.veilT > 0) m *= 1.3;
+  if (e.zoneSlow) m *= 0.5;
   return m;
 }
 function spawnProj(p) {
@@ -1330,7 +1331,7 @@ function tickVeil(e, dt) {
   fx.push({x:CXx(e), y:CYy(e), r:2, life:0.18, max:0.18, color:'#e23b3b'});
 }
 function plantMark(e, hyper) {
-  const w = hyper ? 10 : 5;
+  const w = hyper ? 7 : 5;
   const ax = e.aimX == null ? CXx(e) : e.aimX;
   const ay = e.aimY == null ? CYy(e) : e.aimY;
   marks.push({
@@ -1341,10 +1342,18 @@ function plantMark(e, hyper) {
   fx.push({x:clamp(ax, 1, BW - 1), y:Math.max(1.2, ay), r:0.4, life:0.16, max:0.16, color:'#e23b3b'});
 }
 function tickMarks(dt) {
+  for (const o of bodies()) if (o) o.zoneSlow = 0;
   for (const m of marks) {
     if (!(m.t > 0)) continue;
     m.t -= dt;
-    if (m.t > 0 || m.done) continue;
+    if (m.t > 0 && !m.done) {
+      for (const o of bodies()) {
+        if (!o || o.dead || o.team === m.team) continue;
+        if (overlapBox(o, m.x, m.y, m.w, m.h)) o.zoneSlow = 1;
+      }
+      continue;
+    }
+    if (m.done) continue;
     m.done = true;
     m.t = 0;
     if (net.role === 'guest') continue;
@@ -1352,7 +1361,7 @@ function tickMarks(dt) {
     for (const o of bodies()) {
       if (!o || o.dead || o.team === m.team) continue;
       if (!overlapBox(o, m.x, m.y, m.w, m.h)) continue;
-      hurt(o, m.dmg, {src, hid:m.hid, kb:4, meter:false});
+      hurt(o, m.dmg, {src, hid:m.hid, kb:4, meter:false, pierce:true});
       if (m.slow) applySlow(o, 0.5, m.slow);
     }
     sfx('slam');
@@ -1716,7 +1725,7 @@ function castCharge(e, hyper) {
   if (e.char === 'graviter') {
     if (hyper) {
       if (net.role !== 'guest') {
-        for (const o of liveFoes(e)) { o.stopT = Math.max(o.stopT || 0, 7); o.vx = 0; o.vy = 0; }
+        for (const o of liveFoes(e)) { o.stopT = Math.max(o.stopT || 0, 3); o.vx = 0; o.vy = 0; }
       }
       e.rushT = 7;
       e.rushM = 2.5;
@@ -2120,7 +2129,7 @@ function updateSkill(e, inp, dt) {
       fx.push({kind:'slash', x:CXx(e), y:CYy(e), w:6, h:6, life:0.26, max:0.26, deep:deep ? 1 : 0});
     }
     if (inp.rPressed && e.cd.r <= 0) {
-      e.veilT = 2;
+      e.veilT = 4;
       e.veilStun = true;
       e.veilFast = false;
       e.cd.r = 10;
