@@ -262,28 +262,28 @@ const HYPER_TEXT = {
   killer:'표식이 7×7이 된다. 안은 이속 절반.\n1.5초 뒤 19피해. 무적을 뚫음'
 };
 
-const BW = 46, BH = 14;
+const BW = 66.4, BH = 14;
 const SOLIDS = [
   {x:11.2, y:1, w:1.45, h:3.2},
-  {x:33.35, y:1, w:1.45, h:3.2}
+  {x:53.75, y:1, w:1.45, h:3.2}
 ];
 const PLATS = [
   {x:1.4, y:2.85, w:8.4},
   {x:3.4, y:5.65, w:6.0},
   {x:1.8, y:8.45, w:4.4},
-  {x:14.6, y:3.65, w:16.8},
-  {x:18.0, y:6.75, w:10.0},
-  {x:20.8, y:9.35, w:5.0},
-  {x:36.2, y:2.85, w:8.4},
-  {x:35.4, y:5.75, w:6.2},
-  {x:39.2, y:8.55, w:4.6}
+  {x:24.8, y:3.65, w:16.8},
+  {x:28.2, y:6.75, w:10.0},
+  {x:31.0, y:9.35, w:5.0},
+  {x:56.6, y:2.85, w:8.4},
+  {x:55.8, y:5.75, w:6.2},
+  {x:59.6, y:8.55, w:4.6}
 ];
-const HILL = {x:20, y:3.65, w:6};
+const HILL = {x:30.2, y:3.65, w:6};
 const ORBS = [
   {x:5.0, y:3.85},
-  {x:23.0, y:4.75},
-  {x:40.2, y:3.9},
-  {x:23.4, y:7.95}
+  {x:33.2, y:4.75},
+  {x:60.6, y:3.9},
+  {x:33.6, y:7.95}
 ];
 
 let W = 800, H = 600, dpr = 1;
@@ -2769,11 +2769,11 @@ function resetWorld() {
   fighters = []; mobs = []; bosses = []; projs = []; zones = []; marks = []; fx = []; nums = []; sums = [];
   T = 0; shake = 0;
 }
-function armCount() { if (game) game.count = 3; }
+function armCount() { if (game) game.count = 1.5; }
 function teamSpawnX(team, index, count) {
   if (count <= 1) return team === 0 ? 6 : BW - 8;
-  const left = [4.2, 7.6, 14.6];
-  const right = [BW - 7, BW - 10.2, 30.2];
+  const left = [4.2, 7.6, 16.7];
+  const right = [BW - 7, BW - 10.2, 46.7];
   const row = team === 0 ? left : right;
   return row[index] != null ? row[index] : row[row.length - 1];
 }
@@ -3179,15 +3179,39 @@ function steerObjective(e, inp) {
     else if (CXx(e) > x + 0.45) { inp.right = false; inp.left = true; }
   };
   if (game.mode === 'gem') {
-    let best = null, bd = 1e9;
-    for (const g of game.loose || []) {
-      const d = Math.hypot(g.x - CXx(e), g.y - (e.y + 0.6));
-      if (d < bd) { bd = d; best = g; }
-    }
     const foe = nearestEnemy(e);
-    if (best && bd < 12 && (!foe || distC(e, foe) > 2.6)) {
-      go(best.x);
-      if (best.y > e.y + 1.5 && Math.abs(best.x - CXx(e)) < 1.6 && e.onGround) inp.jump = true;
+    const foeD = foe ? distC(e, foe) : 99;
+    const carried = e.gems || 0;
+    const hop = () => {
+      if (!(e.onGround && !(e.jumpCd > 0))) return;
+      inp.jump = true;
+      if (!e._pj) { inp.jumpEdge = true; e._pj = true; e.jumpCd = 0.28; }
+    };
+    if (carried > 0 && foe && foeD < (carried >= 2 ? 6.5 : 3.6)) {
+      handsOff(e, inp);
+      go(e.team === 0 ? 5 : BW - 6);
+      if (e.wall) hop();
+    } else {
+      let best = null, bd = 1e9;
+      for (const g of game.loose || []) {
+        const d = Math.hypot(g.x - CXx(e), g.y - (e.y + 0.6));
+        let score = d;
+        for (const f of fighters) {
+          if (f === e || f.dead) continue;
+          const fd = Math.hypot(g.x - CXx(f), g.y - (f.y + 0.6));
+          if (f.team === e.team && fd + 0.8 < d) score += 6;
+          else if (f.team !== e.team && fd < 2.2) score += 5;
+        }
+        if (score < bd) { bd = score; best = g; }
+      }
+      if (best && bd < 22) {
+        go(best.x);
+        if (best.y > e.y + 1.15 && Math.abs(best.x - CXx(e)) < 2.6) hop();
+        else if (e.wall) hop();
+      } else {
+        go(BW / 2 + ((e.slot || 0) - 1) * 2.2);
+        if (Math.abs(CXx(e) - BW / 2) < 6 && e.y < 2.4) hop();
+      }
     }
   } else if (game.mode === 'ball' && game.ball) {
     steerBall(e, inp);
@@ -3210,13 +3234,13 @@ function steerObjective(e, inp) {
       inp.jumpEdge = false;
       e._pj = false;
     } else if (e.onGround && e.y > HILL.y + 0.6) {
-      go(CXx(e) < goal ? 17.2 : 28.8);
+      go(CXx(e) < goal ? HILL.x - 2.8 : HILL.x + HILL.w + 2.8);
       inp.jump = false;
       inp.jumpEdge = false;
       e._pj = false;
     } else {
       go(goal);
-      const under = CXx(e) > 14.4 && CXx(e) < 31.6 && e.y < HILL.y - 0.35;
+      const under = CXx(e) > HILL.x - 5.6 && CXx(e) < HILL.x + HILL.w + 5.6 && e.y < HILL.y - 0.35;
       const dir = inp.right ? 1 : inp.left ? -1 : 0;
       const probe = dir > 0 ? e.x + e.w + 0.25 : e.x - 0.25;
       const ahead = !!dir && SOLIDS.some(s => probe >= s.x && probe <= s.x + s.w && e.y < s.y + s.h - 0.05);
@@ -5207,7 +5231,7 @@ function frameMenu() {
       ['전투', [
         ['체력', '플레이어 20, 적 10, 핀트 5. 하트 하나당 2'],
         ['금색 하트', '추가 체력. 맞으면 이쪽이 먼저 깎임'],
-        ['시작', '대전 전에 3초를 센다'],
+        ['시작', '대전 전에 1.5초를 센다'],
         ['회복', '3초 동안 안 싸우면 천천히'],
         ['시야', '7칸 밖은 안 보임'],
         ['잡몹', '대전에서만. 잡으면 이속, 회복, 추가 체력'],
