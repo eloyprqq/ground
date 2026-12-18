@@ -199,6 +199,7 @@ function gadSfx(id) {
   else if (id === 'shifter') { tone(330, 0.12, 'sine', 0.045, 520); tone(494, 0.14, 'sine', 0.03, 0, 0.05); }
   else if (id === 'timer') { tone(660, 0.04, 'triangle', 0.04); tone(880, 0.07, 'triangle', 0.03, 0, 0.05); }
   else if (id === 'killer') tone(196, 0.1, 'sine', 0.03, 70);
+  else if (id === 'manner') { tone(392, 0.08, 'sine', 0.03, 180); tone(523, 0.1, 'triangle', 0.02, 0, 0.06); }
 }
 
 const CHARS = [
@@ -212,7 +213,8 @@ const CHARS = [
   {id:'explorer', name:'익스플로러', color:'#6aaa84', l:'홀드하면 가속', r:'곡사 활', tip:''},
   {id:'spinner', name:'스피너', color:'#d4d0c8', l:'홀드하면 회전베기', r:'짧은 이동', tip:''},
   {id:'timer', name:'타이머', color:'#d08a6a', l:'2초 뒤 폭발', r:'5칸 이동', tip:'터지기 직전에 들어가서 터트리고 돌아온다'},
-  {id:'killer', name:'킬러', color:'#8b93a0', l:'6×6, 같은 방향 10', r:'4초 투명, 2칸 기절', tip:'다른 방향은 3. 좌클릭 2.5초, 우클릭 10초'}
+  {id:'killer', name:'킬러', color:'#8b93a0', l:'6×6, 같은 방향 10', r:'4초 투명, 2칸 기절', tip:'다른 방향은 3. 좌클릭 2.5초, 우클릭 10초'},
+  {id:'manner', name:'마너', color:'#b7a4de', l:'2×1, 사거리 15, 2피해', r:'5칸, 0.5초 기절', tip:'좌클릭 1초. 우클릭 4초'}
 ];
 const GAD = {
   charger:'주변 4칸, 2피해, 이속 -10%',
@@ -225,15 +227,16 @@ const GAD = {
   explorer:'5초간 화살 7, 이속 +50%, 체력 5.\n그동안 화살 쿨타임 +0.5초',
   spinner:'3초간 범위 5 회전',
   timer:'체력 저장, 다시 누르면 그 체력으로',
-  killer:'4초 투명, 이속 +30%'
+  killer:'4초 투명, 이속 +30%',
+  manner:'3칸 안 적 한 명을 5초 조종.\n여럿이면 무작위. 쿨타임 15초'
 };
 const CHAR = Object.fromEntries(CHARS.map(c => [c.id, c]));
 const COOL = {
   charger:[0.5, 0], chainer:[0.5, 1], shifter:[3, 12], howler:[2, 0],
   graviter:[0.5, 1], connector:[0.3, 3], exploder:[0.25, 4], explorer:[3, 0.5], spinner:[0.8, 0.3],
-  timer:[5, 3], killer:[2.5, 10]
+  timer:[5, 3], killer:[2.5, 10], manner:[1, 4]
 };
-const CHARGE_NEED = {charger:5, chainer:10, shifter:15, howler:4, graviter:7, connector:8, exploder:5, explorer:3, spinner:3, timer:2, killer:3};
+const CHARGE_NEED = {charger:5, chainer:10, shifter:15, howler:4, graviter:7, connector:8, exploder:5, explorer:3, spinner:3, timer:2, killer:3, manner:7};
 const CHARGE = {
   charger:'포인터 방향으로 10칸 돌진한다.\n3칸 안의 적을 끌고 가 던진다',
   howler:'주변 8칸에 풀차지 비명을 쓴다.\n8피해, 3초 멈춤',
@@ -245,9 +248,10 @@ const CHARGE = {
   explorer:'7초 동안, 좌클릭을 누르고 있는 동안\n속도가 100% 증가한다',
   spinner:'포인터 방향으로 8칸을 5초 동안 전진한다.\n8×8 범위에서 0.5초마다 4피해',
   timer:'아군의 체력, 위치, 쿨타임을 저장한다.\nE를 다시 누르면 그 값으로 돌아간다',
-  killer:'조준한 곳에 5×5 표식. 안은 이속 절반.\n2초 뒤 15피해, 5초 둔화. 무적을 뚫음.\n같은 방향은 1, 다른 방향은 0.5씩 줄고 3이면 사용'
+  killer:'조준한 곳에 5×5 표식. 안은 이속 절반.\n2초 뒤 15피해, 5초 둔화. 무적을 뚫음.\n같은 방향은 1, 다른 방향은 0.5씩 줄고 3이면 사용',
+  manner:'5칸 안의 적들을 7초 조종한다.\n이동과 좌우클릭은 내가 하고, 공격 데미지는 절반.\n가젯과 차지는 조종당하는 쪽이 쓴다'
 };
-const HYPER = {charger:1, chainer:1, shifter:1, howler:1, graviter:1, connector:1, exploder:1, explorer:1, spinner:1, timer:1, killer:1};
+const HYPER = {charger:1, chainer:1, shifter:1, howler:1, graviter:1, connector:1, exploder:1, explorer:1, spinner:1, timer:1, killer:1, manner:1};
 const HYPER_TEXT = {
   charger:'같은 돌진이다.\n던진 적의 시야가 4초 동안 2칸이 된다',
   chainer:'같은 갈고리다.\n맞은 적을 자신에게 끌어온다',
@@ -259,7 +263,8 @@ const HYPER_TEXT = {
   explorer:'7초 동안 속도가 200%가 된다.\n화살은 7피해, 가젯과 같은 크기',
   spinner:'같은 전진이다.\n10칸을 가고, 0.5초마다 8피해',
   timer:'아군의 궁극기를 바로 채운다.\n궁이 없는 아군은 체력을 가득 채운다',
-  killer:'표식이 7×7이 된다. 안은 이속 절반.\n1.5초 뒤 19피해. 무적을 뚫음'
+  killer:'표식이 7×7이 된다. 안은 이속 절반.\n1.5초 뒤 19피해. 무적을 뚫음',
+  manner:'같은 조종이다.\n시간이 12초가 된다'
 };
 
 const BW = 66.4, BH = 14;
@@ -925,7 +930,7 @@ function makeFighter(char, x, team, name) {
     gadSpin:0, gadSpinTick:0, gadCast:0, chainSpin:0, guardT:0, gadWin:0,
     bombT:0, backT:0, backX:0, backY:0, savedHp:-1, howlT:0, howlId:0, markT:0,
     charge:0, chargeUsed:0, blindT:0, rushT:0, rushM:2, warpT:0, chgT:0, spinGo:0, teamSnap:null,
-    veilT:0, veilStun:false, veilFast:false,
+    veilT:0, veilStun:false, veilFast:false, mindT:0, mindBy:0, mindMain:0,
     atkP:0, hpP:0, statKill:0, statDie:0, statOut:0, statIn:0, statHyper:0, statCharge:0,
     _pl:false, _pr:false, _pj:false, mem:{}
   };
@@ -1023,6 +1028,7 @@ function hurt(t, amount, opt = {}) {
   let dmg = amount;
   const atk = atkOf(opt.src);
   if (atk > 0) dmg = Math.max(1, Math.round(dmg * (100 + atk) / 100));
+  if ((opt.src && opt.src.mindStrike) || opt.half) dmg = Math.max(1, Math.round(dmg * 0.5));
   const shown = dmg;
   if (t.dmgCutT > 0) dmg = Math.max(0, dmg - 3);
   if (dmg <= 0) return false;
@@ -1069,6 +1075,16 @@ function kill(t) {
   t.dead = true; t.hp = 0; t.vx = 0;
   fx.push({x:CXx(t), y:CYy(t), r:t.kind === 'boss' ? 2.2 : 0.8, life:0.28, max:0.28, color:t.kind === 'boss' ? '#b6ff57' : '#fff'});
   if (t.kind === 'fighter') {
+    if (!t.mindBy && t.mindT > 0) releaseMind(t);
+    if (t.mindBy) {
+      const c = byId(t.mindBy);
+      t.mindBy = 0; t.mindT = 0;
+      if (c && c.mindMain === t.id) {
+        const rest = fighters.filter(f => f !== t && f.mindBy === c.id && !f.dead);
+        c.mindMain = rest.length ? rest[0].id : 0;
+        if (!c.mindMain) c.mindT = 0;
+      }
+    }
     t.statDie = (t.statDie || 0) + 1;
     const killer = creditFighter(t.lastSrc);
     if (killer && killer !== t) killer.statKill = (killer.statKill || 0) + 1;
@@ -1194,6 +1210,17 @@ function chargeReady(e, before, now) {
   if ((before || 0) < need && (cur || 0) >= need) sfx('ready');
 }
 
+function courtPlats() {
+  if (!game || game.mode !== 'ball') return PLATS;
+  const out = [];
+  for (const p of PLATS) {
+    if (p.x === 24.8 && p.y === 3.65 && p.w === 16.8) {
+      out.push({x:24.8, y:3.65, w:7.4});
+      out.push({x:34.2, y:3.65, w:7.4});
+    } else out.push(p);
+  }
+  return out;
+}
 function moveBody(e, dt) {
   const dash = e.dashT > 0;
   if (dash) {
@@ -1237,7 +1264,7 @@ function moveBody(e, dt) {
   let grounded = false;
   if (e.y < 1) { e.y = 1; e.vy = 0; grounded = true; }
   if (e.vy <= 0 && !e.drop) {
-    for (const p of PLATS) {
+    for (const p of courtPlats()) {
       if (e.x + e.w > p.x + 0.08 && e.x < p.x + p.w - 0.08 && oy >= p.y - 0.02 && e.y <= p.y && oy - e.y < 1.6) {
         e.y = p.y; e.vy = 0; grounded = true;
       }
@@ -1270,7 +1297,9 @@ function speedMul(e) {
 }
 function spawnProj(p) {
   p.id = ++NID; p.hit = {}; p.life = p.life ?? 2;
-  if (!p.who) { const src = p.owner && byId(p.owner); p.who = (src && src.owner) || ''; }
+  const src = p.owner && byId(p.owner);
+  if (!p.who) p.who = (src && src.owner) || '';
+  if (src && src.mindStrike) p.mindHalf = 1;
   projs.push(p); return p;
 }
 function dashHit(e) {
@@ -1399,6 +1428,96 @@ function distSeg(px, py, x0, y0, x1, y1) {
 function canGad(e) {
   return !!e && !e.dead && (e.gadLv || 0) >= 5 && (e.gadLeft || 0) > 0 && !(e.gadCd > 0) && !(e.stopT > 0) && !(e.gadCast > 0);
 }
+function releaseMind(e) {
+  if (!e) return;
+  e.mindT = 0;
+  e.mindMain = 0;
+  for (const f of fighters) if (f.mindBy === e.id) { f.mindBy = 0; f.mindT = 0; }
+}
+function beginMind(e, list, time) {
+  const live = [];
+  const seen = {};
+  for (const o of list) {
+    if (!o || o.dead || o.kind !== 'fighter' || o === e || seen[o.id]) continue;
+    seen[o.id] = 1;
+    live.push(o);
+  }
+  if (!live.length) return false;
+  releaseMind(e);
+  for (const o of live) {
+    if (o.mindBy && o.mindBy !== e.id) {
+      const prev = byId(o.mindBy);
+      o.mindBy = 0;
+      o.mindT = 0;
+      if (prev) {
+        const rest = fighters.filter(f => f.mindBy === prev.id && !f.dead);
+        prev.mindMain = rest.length ? rest[0].id : 0;
+        if (!prev.mindMain) prev.mindT = 0;
+      }
+    }
+    o.mindBy = e.id;
+    o.mindT = time;
+  }
+  e.mindT = time;
+  live.sort((a, b) => distC(e, a) - distC(e, b));
+  e.mindMain = live[0].id;
+  fx.push({kind:'line', x:CXx(e), y:CYy(e), x2:CXx(live[0]), y2:CYy(live[0]), life:0.35, max:0.35, color:'#c4b4e6'});
+  return true;
+}
+function tickMind(dt) {
+  for (const e of fighters) {
+    if (e.mindBy || !(e.mindT > 0)) continue;
+    e.mindT = Math.max(0, e.mindT - dt);
+    const pups = fighters.filter(f => f.mindBy === e.id && !f.dead);
+    if (e.dead || e.mindT <= 0 || !pups.length) { releaseMind(e); continue; }
+    const main = byId(e.mindMain);
+    if (!main || main.dead || main.mindBy !== e.id) e.mindMain = pups[0].id;
+    for (const p of pups) p.mindT = e.mindT;
+  }
+  for (const f of fighters) {
+    if (!f.mindBy) continue;
+    const c = byId(f.mindBy);
+    if (!c || c.dead || !(c.mindT > 0)) { f.mindBy = 0; f.mindT = 0; }
+  }
+}
+function withMindTeam(e, fn) {
+  const owner = e && e.mindBy ? byId(e.mindBy) : null;
+  if (!(owner && !owner.dead && owner.mindT > 0)) return fn();
+  const back = e.team;
+  e.team = owner.team;
+  e.mindStrike = true;
+  try { return fn(); }
+  finally { e.team = back; e.mindStrike = false; }
+}
+function routeMind(inputs) {
+  for (let i = 0; i < fighters.length; i++) {
+    const e = fighters[i];
+    if (e.dead || e.mindBy || !(e.mindT > 0)) continue;
+    const src = inputs[i];
+    if (!src) continue;
+    const pups = [];
+    for (let j = 0; j < fighters.length; j++) if (fighters[j].mindBy === e.id && !fighters[j].dead) pups.push(j);
+    if (!pups.length) continue;
+    for (const j of pups) {
+      const dst = inputs[j];
+      const f = fighters[j];
+      if (!dst) continue;
+      dst.left = !!src.left; dst.right = !!src.right; dst.jump = !!src.jump; dst.drop = !!src.drop;
+      dst.lmb = !!src.lmb; dst.rmb = !!src.rmb;
+      dst.aimX = src.aimX; dst.aimY = src.aimY;
+      dst.lPressed = dst.lmb && !f._pl;
+      dst.lReleased = !dst.lmb && !!f._pl;
+      dst.rPressed = dst.rmb && !f._pr;
+      dst.rReleased = !dst.rmb && !!f._pr;
+      dst.jumpEdge = dst.jump && !f._pj;
+      f._pl = dst.lmb; f._pr = dst.rmb; f._pj = dst.jump;
+    }
+    src.left = false; src.right = false; src.jump = false; src.drop = false;
+    src.lmb = false; src.rmb = false;
+    src.lPressed = false; src.lReleased = false; src.rPressed = false; src.rReleased = false; src.jumpEdge = false;
+    e._pl = false; e._pr = false; e._pj = false;
+  }
+}
 function castGadget(e) {
   const foes = liveFoes(e);
   if (e.char === 'charger') {
@@ -1483,6 +1602,12 @@ function castGadget(e) {
     fx.push({x:CXx(e), y:CYy(e), r:1.2, life:0.2, max:0.2, color:'#8b93a0'});
     return true;
   }
+  if (e.char === 'manner') {
+    const pool = liveFoes(e).filter(o => o.kind === 'fighter' && distC(e, o) <= 3);
+    if (!pool.length) return false;
+    if (net.role === 'guest') return true;
+    return beginMind(e, [pool[Math.floor(Math.random() * pool.length)]], 5);
+  }
   return false;
 }
 function tryGadget(e) {
@@ -1499,7 +1624,7 @@ function tryGadget(e) {
   }
   if (!castGadget(e)) { if (!e.ai) sfx('deny'); return; }
   e.gadLeft -= 1;
-  e.gadCd = 10;
+  e.gadCd = e.char === 'manner' ? 15 : 10;
   gadSfx(e.char);
 }
 function tickGadget(e, dt) {
@@ -1680,7 +1805,7 @@ function aimDir(e) {
   if (len < 0.2) { dx = e.facing || 1; dy = 0; len = 1; }
   return {x:dx / len, y:dy / len};
 }
-const CHARGE_WORD = {charger:'돌진', chainer:'갈고리', shifter:'분신', howler:'비명', graviter:'중력', connector:'분신', exploder:'폭발', explorer:'가속', spinner:'회전', timer:'기록', killer:'표식'};
+const CHARGE_WORD = {charger:'돌진', chainer:'갈고리', shifter:'분신', howler:'비명', graviter:'중력', connector:'분신', exploder:'폭발', explorer:'가속', spinner:'회전', timer:'기록', killer:'표식', manner:'조종'};
 function chargeBurst(e, hyper) {
   const col = (CHAR[e.char] && CHAR[e.char].color) || '#eceae4';
   fx.push({x:CXx(e), y:CYy(e), r:hyper ? 2.2 : 1.5, life:0.28, max:0.28, color:col, out:1});
@@ -1794,6 +1919,13 @@ function castCharge(e, hyper) {
     return;
   }
   if (e.char === 'killer') { plantMark(e, hyper); return; }
+  if (e.char === 'manner') {
+    if (net.role === 'guest') return;
+    const list = liveFoes(e).filter(o => o.kind === 'fighter' && distC(e, o) <= 5);
+    beginMind(e, list, hyper ? 12 : 7);
+    fx.push({x:CXx(e), y:CYy(e), r:5, life:0.24, max:0.24, color:hyper ? '#e23b3b' : '#c4b4e6'});
+    return;
+  }
   if (e.char === 'timer') {
     if (hyper) { fillAllyHyper(e); return; }
     e.teamSnap = fighters.filter(f => f.team === e.team && !f.dead).map(f => ({
@@ -2150,6 +2282,27 @@ function updateSkill(e, inp, dt) {
       e.cd.r = 10;
       markAttack(e, true);
     }
+  } else if (e.char === 'manner') {
+    if (inp.lPressed && e.cd.l <= 0) {
+      const dx = Math.cos(aim), dy = Math.sin(aim);
+      spawnProj({type:'lash', x:CXx(e), y:e.y + 0.85, vx:dx * 18, vy:dy * 18, r:0.2, dmg:2, life:1.1, team:e.team, owner:e.id, grav:0, maxD:15, boxW:2, boxH:1});
+      e.cd.l = 1;
+      e.facing = dx >= 0 ? 1 : -1;
+      markAttack(e);
+    }
+    if (inp.rPressed && e.cd.r <= 0) {
+      let n = 0;
+      for (const o of liveFoes(e)) {
+        if (distC(e, o) > 5) continue;
+        o.stopT = Math.max(o.stopT || 0, 0.5);
+        o.vx = 0; o.vy = 0;
+        n++;
+      }
+      fx.push({x:CXx(e), y:CYy(e), r:5, life:0.18, max:0.18, color:'#c4b4e6'});
+      if (n) sfx('stop');
+      e.cd.r = 4;
+      markAttack(e, true);
+    }
   }
   return '';
 }
@@ -2223,6 +2376,17 @@ function aiCastRoll(e, inp) {
   if (e.mem.cAtY && aiReadyCharge(e)) { inp.chg = true; e.mem.cAtY = 0; return; }
   if (e.mem.gAtY && canGad(e) && !tipGad) { inp.gad = true; e.mem.gAtY = 0; }
 }
+function considerDrop(e, inp, goalX, goalY) {
+  if (!inp || !e || e.dead || !e.onGround || e.y < 1.45) return;
+  if (goalY == null || goalX == null || goalY > e.y - 1.05) return;
+  const plat = courtPlats().find(p => Math.abs(e.y - p.y) < 0.3 && CXx(e) > p.x - 0.2 && CXx(e) < p.x + p.w + 0.2);
+  if (!plat) return;
+  const onPlat = goalY > plat.y - 0.5 && goalX > plat.x - 0.5 && goalX < plat.x + plat.w + 0.5;
+  if (onPlat) return;
+  const under = goalX > plat.x - 0.8 && goalX < plat.x + plat.w + 0.8;
+  const near = Math.abs(goalX - CXx(e)) < 3.4;
+  if (under || near) inp.drop = true;
+}
 function aiInp(e) {
   const inp = {left:false, right:false, jump:false, lmb:false, rmb:false, aimX:e.x + e.facing * 3, aimY:e.y + 1};
   const t = nearestEnemy(e);
@@ -2280,7 +2444,14 @@ function aiInp(e) {
     else if (dist > 3.6) toward();
     if (!(e.veilT > 0) && e.cd.l <= 0 && dist < 4.2 && !e._pl) inp.lmb = true;
     if (!(e.veilT > 0) && e.cd.r <= 0 && dist < 2.4 && dist > 0.7 && !e._pr) inp.rmb = true;
+  } else if (e.char === 'manner') {
+    const want = (canGad(e) || aiReadyCharge(e) || aiReadyHyper(e)) ? 2.6 : 8;
+    if (dist > want + 0.8) toward();
+    else if (dist < Math.max(1.4, want - 1.4)) away();
+    if (e.cd.l <= 0 && dist < 14 && !e._pl) inp.lmb = true;
+    if (e.cd.r <= 0 && dist <= 5 && !e._pr) inp.rmb = true;
   }
+  if (t) considerDrop(e, inp, CXx(t), t.y);
   aiCastRoll(e, inp);
   return finalizeInp(e, inp);
 }
@@ -2290,6 +2461,8 @@ function updateFighter(e, inp, dt) {
   if (e.dead) {
     e.bombT = 0; e.backT = 0; e.howlT = 0;
     e.veilT = 0; e.veilStun = false; e.veilFast = false;
+    if (!e.mindBy && e.mindT > 0) releaseMind(e);
+    if (e.mindBy) { e.mindBy = 0; e.mindT = 0; }
     e.vx *= 0.8; moveBody(e, dt); return;
   }
   for (const k of ['l', 'r', 'ch']) e.cd[k] = Math.max(0, e.cd[k] - dt);
@@ -2309,15 +2482,14 @@ function updateFighter(e, inp, dt) {
   e.warpT = Math.max(0, (e.warpT || 0) - dt);
   e.trailT = Math.max(0, (e.trailT || 0) - dt);
   if (!(e.trailT > 0) && !(e.chgT > 0)) e.trail = null;
-  tickTimer(e, dt);
-  tickVeil(e, dt);
+  withMindTeam(e, () => { tickTimer(e, dt); tickVeil(e, dt); });
   if (e.stopT > 0) {
     e.stopT = Math.max(0, e.stopT - dt);
     e.vx = 0; e.vy = 0; e.dashT = 0;
     tickGadget(e, dt);
     return;
   }
-  const kicked = updateSkill(e, inp, dt) === 'kicked';
+  const kicked = withMindTeam(e, () => updateSkill(e, inp, dt)) === 'kicked';
   if (inp.gadPressed) tryGadget(e);
   if (inp.chgPressed) tryCharge(e);
   if (inp.hyperPressed) tryHyper(e);
@@ -2661,7 +2833,7 @@ function updateProj(p, dt) {
   }
   if (p.type === 'grenade') {
     if (p.y < 1) { p.y = 1; p.vy *= -0.35; p.vx *= 0.72; }
-    for (const pl of PLATS) {
+    for (const pl of courtPlats()) {
       if (p.vy < 0 && p.x > pl.x && p.x < pl.x + pl.w && p.y < pl.y && p.y > pl.y - 0.4) { p.y = pl.y; p.vy = 0; p.vx *= 0.6; }
     }
     p.fuse -= dt;
@@ -2694,6 +2866,16 @@ function updateProj(p, dt) {
     }
     const reach = (p.r || 0.2) + Math.max(o.w, o.h) * 0.35 + (p.wide ? 0.28 : 0);
     const near = p.wide ? distSeg(CXx(o), CYy(o), px0, py0, p.x, p.y) <= reach : Math.hypot(CXx(o) - p.x, CYy(o) - p.y) <= reach;
+    if (p.boxW && p.boxH) {
+      const horiz = Math.abs(p.vx) >= Math.abs(p.vy);
+      const bw = horiz ? p.boxW : p.boxH;
+      const bh = horiz ? p.boxH : p.boxW;
+      if (!overlapBox(o, p.x, p.y, bw, bh)) continue;
+      hurt(o, p.dmg, {src:byId(p.owner), hid:'p' + p.id + ':' + o.id, kb:2, half:!!p.mindHalf, meter:p.meter !== 0});
+      if (!p.pierce) { p.life = 0; return; }
+      p.hit[o.id] = 1;
+      continue;
+    }
     if (near) {
       if (p.type === 'square') { explodeSquare(p); p.life = 0; return; }
       if (p.type === 'pull') {
@@ -3019,10 +3201,13 @@ function ballGo(e, inp, x) {
 function ballSeek(e, inp, x, y) {
   let aim = x;
   if (y != null && y < e.y - 0.9) {
-    const plat = PLATS.find(p => e.y > p.y - 0.35 && e.y < p.y + 0.5 && CXx(e) > p.x - 1.8 && CXx(e) < p.x + p.w + 1.8);
-    if (plat && x > plat.x && x < plat.x + plat.w && (e.onGround || e.y > plat.y - 0.15)) {
-      const left = plat.x - 1.6, right = plat.x + plat.w + 1.6;
-      aim = Math.abs(x - left) <= Math.abs(x - right) ? left : right;
+    const plat = courtPlats().find(p => e.y > p.y - 0.35 && e.y < p.y + 0.5 && CXx(e) > p.x - 1.8 && CXx(e) < p.x + p.w + 1.8);
+    if (plat && x > plat.x - 0.3 && x < plat.x + plat.w + 0.3 && (e.onGround || e.y > plat.y - 0.15)) {
+      if (e.onGround && Math.abs(e.y - plat.y) < 0.35) inp.drop = true;
+      else {
+        const left = plat.x - 1.6, right = plat.x + plat.w + 1.6;
+        aim = Math.abs(x - left) <= Math.abs(x - right) ? left : right;
+      }
     }
   }
   ballGo(e, inp, aim);
@@ -3206,6 +3391,7 @@ function steerObjective(e, inp) {
     if (carried > 0 && foe && foeD < (carried >= 2 ? 6.5 : 3.6)) {
       handsOff(e, inp);
       go(e.team === 0 ? 5 : BW - 6);
+      considerDrop(e, inp, e.team === 0 ? 5 : BW - 6, 1);
       if (e.wall) hop();
     } else {
       let best = null, bd = 1e9;
@@ -3222,6 +3408,7 @@ function steerObjective(e, inp) {
       }
       if (best && bd < 22) {
         go(best.x);
+        considerDrop(e, inp, best.x, best.y);
         if (best.y > e.y + 1.15 && Math.abs(best.x - CXx(e)) < 2.6) hop();
         else if (e.wall) hop();
       } else {
@@ -3250,7 +3437,11 @@ function steerObjective(e, inp) {
       inp.jumpEdge = false;
       e._pj = false;
     } else if (e.onGround && e.y > HILL.y + 0.6) {
-      go(CXx(e) < goal ? HILL.x - 2.8 : HILL.x + HILL.w + 2.8);
+      const over = CXx(e) > HILL.x - 0.4 && CXx(e) < HILL.x + HILL.w + 0.4;
+      if (over) {
+        go(HILL.x + HILL.w / 2);
+        inp.drop = true;
+      } else go(CXx(e) < goal ? HILL.x - 2.8 : HILL.x + HILL.w + 2.8);
       inp.jump = false;
       inp.jumpEdge = false;
       e._pj = false;
@@ -3466,7 +3657,7 @@ function updateBall(dt) {
   }
   if (b.y < 1.25) { b.y = 1.25; b.vy = Math.abs(b.vy) * 0.55; b.vx *= 0.86; b.shot = 0; }
   if (!b.shot && b.vy < 0) {
-    for (const p of PLATS) {
+    for (const p of courtPlats()) {
       if (b.x > p.x && b.x < p.x + p.w && prevY >= p.y + 0.2 && b.y <= p.y + 0.2) {
         b.y = p.y + 0.35;
         b.vy = Math.abs(b.vy) * 0.45;
@@ -3618,6 +3809,7 @@ function simulate(dt) {
     game.count = Math.max(0, game.count - dt);
     return;
   }
+  tickMind(dt);
   const cam = camera();
   const inputs = fighters.map((e, i) => {
     if (e.dead) return blankInp(e);
@@ -3637,6 +3829,7 @@ function simulate(dt) {
     e._fEdge = down && !e._fWas;
     e._fWas = down;
   });
+  routeMind(inputs);
   fighters.forEach((e, i) => updateFighter(e, inputs[i], dt));
   separateFighters();
   tickSums(dt);
@@ -3690,7 +3883,11 @@ function simulate(dt) {
 
 let camCache = null;
 function camera() {
-  const focus = fighters.find(f => f.owner === myId) || fighters.find(f => !f.ai) || fighters[0] || {x:BW / 2, y:2, w:1, h:1};
+  let focus = fighters.find(f => f.owner === myId) || fighters.find(f => !f.ai) || fighters[0] || {x:BW / 2, y:2, w:1, h:1};
+  if (focus && !focus.mindBy && focus.mindT > 0 && focus.mindMain && !(game && game.local2p)) {
+    const pup = byId(focus.mindMain);
+    if (pup && !pup.dead) focus = pup;
+  }
   let z = Math.round(Math.min(W / 24, H / 13));
   z = clamp(z, 32, 48);
   const vw = W / z, vh = H / z;
@@ -3751,7 +3948,7 @@ function drawWorld(cam) {
     ctx.fillStyle = '#12141a';
     ctx.fillRect(a.x + bw * 0.42, a.y + cam.z * 0.35, Math.max(2, bw * 0.12), bh - cam.z * 0.5);
   }
-  for (const p of PLATS) {
+  for (const p of courtPlats()) {
     const a = w2s(p.x, p.y, cam);
     const thick = Math.max(11, cam.z * 0.38);
     const pw = p.w * cam.z;
@@ -3892,6 +4089,10 @@ function paintFighter(id, ph, flash, bob, echo, pose) {
     ctx.lineTo(pw * 0.78, -ph * 0.28);
     ctx.moveTo(pw * 0.62, -ph * 0.22);
     ctx.lineTo(pw * 0.9, -ph * 0.34);
+    ctx.stroke();
+  } else if (id === 'manner') {
+    ctx.beginPath();
+    ctx.arc(0, -ph * 1.08, Math.max(4, ph * 0.1), 0.3, Math.PI - 0.3);
     ctx.stroke();
   }
   ctx.restore();
@@ -4078,6 +4279,15 @@ function drawClaw(x, y, ang, scale, hot) {
 }
 function drawProj(p, cam) {
   const s = w2s(p.x, p.y, cam);
+  if (p.type === 'lash') {
+    const horiz = Math.abs(p.vx) >= Math.abs(p.vy);
+    const bw = (horiz ? (p.boxW || 2) : (p.boxH || 1)) * cam.z;
+    const bh = (horiz ? (p.boxH || 1) : (p.boxW || 2)) * cam.z;
+    ctx.strokeStyle = '#c4b4e6';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(s.x - bw / 2, s.y - bh / 2, bw, bh);
+    return;
+  }
   if (p.type === 'hook' || p.type === 'pull' || p.type === 'chain') {
     const owner = byId(p.owner);
     if (owner) drawChainLinks(CXx(owner), owner.y + 0.9, p.x, p.y, cam, false);
@@ -4286,6 +4496,7 @@ function statusLabel(e) {
   if (e.veilT > 0) bits.push('투명');
   if (e.blindT > 0) bits.push('실명');
   if (e.markT > 0) bits.push('표식');
+  if (e.mindBy || (e.mindT > 0 && !e.mindBy)) bits.push('조종');
   return bits.join('  ');
 }
 function teamWord(e) {
@@ -4901,6 +5112,20 @@ function renderBattle() {
     ctx.lineWidth = 1.5;
     ctx.strokeRect(a.x, b.y, b.x - a.x, a.y - b.y);
     text(m.t >= 1 ? String(Math.ceil(m.t)) : m.t.toFixed(1), (a.x + b.x) / 2, b.y - 8, 13, '#e23b3b', 'center');
+  }
+  ctx.strokeStyle = '#c4b4e6';
+  ctx.lineWidth = 1.5;
+  for (const e of fighters) {
+    if (e.dead || e.mindBy || !(e.mindT > 0)) continue;
+    for (const p of fighters) {
+      if (p.mindBy !== e.id || p.dead) continue;
+      const a = w2s(CXx(e), CYy(e), cam);
+      const b = w2s(CXx(p), CYy(p), cam);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
   }
   for (const f of fx) {
     if (f.kind === 'slash') continue;
@@ -5993,6 +6218,7 @@ function serF(e) {
     savedHp:e.savedHp >= 0 ? Math.round(e.savedHp) : -1,
     act:e.act || null, fused:e.fused || 0, haste:e.haste > 0 ? 1 : 0, boosting:!!e.boosting,
     veilT:+(e.veilT || 0).toFixed(2), veilFast:e.veilFast ? 1 : 0,
+    mindT:+(e.mindT || 0).toFixed(2), mindBy:e.mindBy || 0, mindMain:e.mindMain || 0,
     sk:e.statKill || 0, sd:e.statDie || 0, so:e.statOut || 0, si:e.statIn || 0, sh:e.statHyper || 0, sc:e.statCharge || 0
   };
 }
@@ -6220,6 +6446,16 @@ function applySnap(s) {
       local.warpT = Math.max(local.warpT || 0, snapMe.warpT || 0);
       local.veilT = Math.max(local.veilT || 0, snapMe.veilT || 0);
       if (snapMe.veilFast) local.veilFast = true;
+      local.mindT = snapMe.mindT || 0;
+      local.mindBy = snapMe.mindBy || 0;
+      local.mindMain = snapMe.mindMain || 0;
+      if (snapMe.mindBy) {
+        const was = {x:local.x, y:local.y};
+        local.x = snapMe.x; local.y = snapMe.y;
+        local.vx = snapMe.vx || 0; local.vy = snapMe.vy || 0;
+        local.facing = snapMe.facing || local.facing;
+        armGlide(local, was, 20);
+      }
       if (place) {
         local.x = snapMe.x; local.y = snapMe.y;
         local.vx = snapMe.vx || 0; local.vy = snapMe.vy || 0;
@@ -6372,7 +6608,20 @@ function predict(dt) {
   const me = fighters.find(f => f.owner === myId);
   if (me && !me.dead && !(game && (game.over || game.goal))) {
     const inp = humanInp(me, 'p1', camera());
-    updateFighter(me, inp, dt);
+    if (me.mindBy) {
+      if (!stepGlide(me, dt)) {
+        me.vy = Math.max(-16, (me.vy || 0) - 20 * dt);
+        me.y += me.vy * dt;
+        if (me.y < 1) { me.y = 1; me.vy = 0; }
+      }
+    } else {
+      if (me.mindT > 0) {
+        inp.left = false; inp.right = false; inp.jump = false; inp.drop = false;
+        inp.lmb = false; inp.rmb = false;
+        inp.lPressed = false; inp.lReleased = false; inp.rPressed = false; inp.rReleased = false; inp.jumpEdge = false;
+      }
+      updateFighter(me, inp, dt);
+    }
     if (game && game.ball && game.ball.holder === me) {
       game.ball.x = CXx(me);
       game.ball.y = me.y + me.h * 0.7;
