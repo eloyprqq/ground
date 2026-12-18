@@ -249,7 +249,7 @@ const CHARGE = {
   spinner:'포인터 방향으로 8칸을 5초 동안 전진한다.\n8×8 범위에서 0.5초마다 4피해',
   timer:'아군의 체력, 위치, 쿨타임을 저장한다.\nE를 다시 누르면 그 값으로 돌아간다',
   killer:'조준한 곳에 5×5 표식. 안은 이속 절반.\n2초 뒤 15피해, 5초 둔화. 무적을 뚫음.\n같은 방향은 1, 다른 방향은 0.5씩 줄고 3이면 사용',
-  manner:'5칸 안의 적들을 7초 조종한다.\n이동과 좌우클릭은 내가 하고, 공격 데미지는 절반.\n가젯과 차지는 조종당하는 쪽이 쓴다'
+  manner:'5칸 안의 적 한 명을 7초 조종한다.\n여럿이면 그중 한 명만 무작위로 고른다.\n본체는 투명해지고 시야가 무한이다'
 };
 const HYPER = {charger:1, chainer:1, shifter:1, howler:1, graviter:1, connector:1, exploder:1, explorer:1, spinner:1, timer:1, killer:1, manner:1};
 const HYPER_TEXT = {
@@ -1423,10 +1423,18 @@ function distSeg(px, py, x0, y0, x1, y1) {
 function canGad(e) {
   return !!e && !e.dead && (e.gadLv || 0) >= 5 && (e.gadLeft || 0) > 0 && !(e.gadCd > 0) && !(e.stopT > 0) && !(e.gadCast > 0);
 }
+function pickMind(e, reach) {
+  const pool = liveFoes(e).filter(o => o.kind === 'fighter' && distC(e, o) <= reach);
+  if (!pool.length) return null;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 function releaseMind(e) {
   if (!e) return;
   e.mindT = 0;
   e.mindMain = 0;
+  e.veilT = 0;
+  e.veilStun = false;
+  e.veilFast = false;
   for (const f of fighters) if (f.mindBy === e.id) { f.mindBy = 0; f.mindT = 0; }
 }
 function beginMind(e, list, time) {
@@ -1454,6 +1462,9 @@ function beginMind(e, list, time) {
     o.mindT = time;
   }
   e.mindT = time;
+  e.veilT = time;
+  e.veilStun = false;
+  e.veilFast = false;
   live.sort((a, b) => distC(e, a) - distC(e, b));
   e.mindMain = live[0].id;
   fx.push({kind:'line', x:CXx(e), y:CYy(e), x2:CXx(live[0]), y2:CYy(live[0]), life:0.35, max:0.35, color:'#c4b4e6'});
@@ -1465,6 +1476,9 @@ function tickMind(dt) {
     e.mindT = Math.max(0, e.mindT - dt);
     const pups = fighters.filter(f => f.mindBy === e.id && !f.dead);
     if (e.dead || e.mindT <= 0 || !pups.length) { releaseMind(e); continue; }
+    e.veilT = e.mindT;
+    e.veilStun = false;
+    e.veilFast = false;
     const main = byId(e.mindMain);
     if (!main || main.dead || main.mindBy !== e.id) e.mindMain = pups[0].id;
     for (const p of pups) p.mindT = e.mindT;
@@ -1500,6 +1514,7 @@ function routeMind(inputs) {
       dst.left = !!src.left; dst.right = !!src.right; dst.jump = !!src.jump; dst.drop = !!src.drop;
       dst.lmb = !!src.lmb; dst.rmb = !!src.rmb;
       dst.aimX = src.aimX; dst.aimY = src.aimY;
+      dst.throw = !!src.throw;
       dst.lPressed = dst.lmb && !f._pl;
       dst.lReleased = !dst.lmb && !!f._pl;
       dst.rPressed = dst.rmb && !f._pr;
@@ -1601,7 +1616,7 @@ function castGadget(e) {
     const pool = liveFoes(e).filter(o => o.kind === 'fighter' && distC(e, o) <= 3);
     if (!pool.length) return false;
     if (net.role === 'guest') return true;
-    return beginMind(e, [pool[Math.floor(Math.random() * pool.length)]], 5);
+    return beginMind(e, [pickMind(e, 3)], 5);
   }
   return false;
 }
@@ -1916,8 +1931,8 @@ function castCharge(e, hyper) {
   if (e.char === 'killer') { plantMark(e, hyper); return; }
   if (e.char === 'manner') {
     if (net.role === 'guest') return;
-    const list = liveFoes(e).filter(o => o.kind === 'fighter' && distC(e, o) <= 5);
-    beginMind(e, list, hyper ? 12 : 7);
+    const one = pickMind(e, 5);
+    beginMind(e, one ? [one] : [], hyper ? 12 : 7);
     fx.push({x:CXx(e), y:CYy(e), r:5, life:0.24, max:0.24, color:hyper ? '#e23b3b' : '#c4b4e6'});
     return;
   }
@@ -2321,7 +2336,7 @@ function humanInp(e, who, cam) {
   const inp = {left:false, right:false, jump:false, lmb:false, rmb:false, gad:false, aimX:e.x + 2, aimY:e.y + 1};
   if (who === 'p1') {
     inp.left = !!(keys.KeyA || keys.ArrowLeft); inp.right = !!(keys.KeyD || keys.ArrowRight); inp.jump = !!(keys.Space || keys.ArrowUp);
-    inp.lmb = mouse.l; inp.rmb = mouse.r; inp.gad = !!keys.KeyQ; inp.drop = !!keys.KeyS;
+    inp.lmb = mouse.l; inp.rmb = mouse.r; inp.gad = !!keys.KeyQ; inp.drop = !!keys.KeyS; inp.throw = !!keys.KeyF;
     inp.chg = !!keys.KeyE; inp.hyper = !!(keys.ShiftLeft || keys.ShiftRight);
     const w = s2w(mouse.x, mouse.y, cam);
     inp.aimX = w.x; inp.aimY = w.y;
@@ -3825,6 +3840,7 @@ function simulate(dt) {
     e._fWas = down;
   });
   routeMind(inputs);
+  fighters.forEach((e, i) => { e._throw = !!(inputs[i] && inputs[i].throw); });
   fighters.forEach((e, i) => updateFighter(e, inputs[i], dt));
   separateFighters();
   tickSums(dt);
@@ -4350,7 +4366,7 @@ function drawProj(p, cam) {
 let fogCvs = null, fogCtx = null;
 function drawVision(cam) {
   const lights = visionActors();
-  if (!lights.length) return;
+  if (!lights.length || lights.some(a => a.mindT > 0 && !a.mindBy)) return;
   if (!fogCvs || fogCvs.width !== canvas.width || fogCvs.height !== canvas.height) {
     fogCvs = document.createElement('canvas');
     fogCvs.width = canvas.width;
