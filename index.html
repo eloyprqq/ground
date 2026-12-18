@@ -267,9 +267,19 @@ const HYPER_TEXT = {
   manner:'같은 조종이다.\n시간이 12초가 된다'
 };
 
-const BW = 66.4, BH = 14;
+let BW = 46, BH = 14;
 const SOLIDS = [];
-const PLATS = [
+const LEFT_STACK = [
+  {x:1.4, y:2.85, w:8.4},
+  {x:3.4, y:5.65, w:6.0},
+  {x:1.8, y:8.45, w:4.4}
+];
+const RIGHT_STACK = [
+  {x:36.2, y:2.85, w:8.4},
+  {x:35.4, y:5.75, w:6.2},
+  {x:39.2, y:8.55, w:4.6}
+];
+const WIDE_PLATS = [
   {x:1.4, y:2.85, w:8.4},
   {x:3.4, y:5.65, w:6.0},
   {x:1.8, y:8.45, w:4.4},
@@ -286,15 +296,73 @@ const PLATS = [
   {x:55.8, y:5.75, w:6.2},
   {x:59.6, y:8.55, w:4.6}
 ];
-const HILL = {x:30.2, y:3.65, w:6};
-const ORBS = [
-  {x:5.0, y:3.85},
-  {x:16.7, y:3.85},
-  {x:33.2, y:4.75},
-  {x:33.6, y:7.95},
-  {x:49.15, y:3.9},
-  {x:60.6, y:3.9}
+let PLATS = WIDE_PLATS.map(p => ({x:p.x, y:p.y, w:p.w}));
+let HILL = {x:30.2, y:3.65, w:6};
+let ORBS = [
+  {x:5.0, y:3.85}, {x:16.7, y:3.85}, {x:33.2, y:4.75},
+  {x:33.6, y:7.95}, {x:49.15, y:3.9}, {x:60.6, y:3.9}
 ];
+function shiftPlats(list, dx) {
+  return list.map(p => ({x:p.x + dx, y:p.y, w:p.w}));
+}
+function buildArena(width) {
+  if (Math.abs(width - 66.4) < 0.01) {
+    return {
+      plats: WIDE_PLATS.map(p => ({x:p.x, y:p.y, w:p.w})),
+      orbs: [
+        {x:5.0, y:3.85}, {x:16.7, y:3.85}, {x:33.2, y:4.75},
+        {x:33.6, y:7.95}, {x:49.15, y:3.9}, {x:60.6, y:3.9}
+      ],
+      hill: {x:30.2, y:3.65, w:6}
+    };
+  }
+  const deckW = 16.8;
+  const deckX = (width - deckW) / 2;
+  const center = [
+    {x:deckX, y:3.65, w:16.8},
+    {x:deckX + 3.4, y:6.75, w:10},
+    {x:deckX + 6.2, y:9.35, w:5}
+  ];
+  const rightDx = width - 46;
+  const plats = [...shiftPlats(LEFT_STACK, 0), ...center, ...shiftPlats(RIGHT_STACK, rightDx)];
+  const leftEnd = 9.8;
+  const gapL = deckX - leftEnd;
+  if (gapL >= 11) {
+    const x = leftEnd + (gapL - 8.4) / 2;
+    plats.push(...shiftPlats(LEFT_STACK, x - 1.4));
+  }
+  const deckEnd = deckX + deckW;
+  const rightStart = 35.4 + rightDx;
+  const gapR = rightStart - deckEnd;
+  if (gapR >= 11) {
+    const origin = deckEnd + (gapR - 9.2) / 2;
+    plats.push(...shiftPlats(RIGHT_STACK, origin - 35.4));
+  }
+  const orbs = [];
+  for (const p of plats) {
+    if (Math.abs(p.y - 2.85) > 0.01 || Math.abs(p.w - 8.4) > 0.01) continue;
+    orbs.push(p.x + p.w / 2 < width / 2 ? {x:p.x + 3.6, y:3.85} : {x:p.x + 4, y:3.9});
+  }
+  orbs.push({x:deckX + 8.4, y:4.75}, {x:deckX + 8.8, y:7.95});
+  return {plats, orbs, hill:{x:deckX + 5.4, y:3.65, w:6}};
+}
+function mapWidth(mode, count) {
+  if (mode === 'ball') return 66.4;
+  if (mode === 'gem') return 76;
+  if (mode === 'hill') return 54;
+  if (mode === 'boss' || mode === 'raid') return 46;
+  if ((count || 0) >= 6) return 70;
+  if ((count || 0) >= 4) return 58;
+  return 46;
+}
+function useMap(mode, count) {
+  BW = mapWidth(mode, count);
+  const arena = buildArena(BW);
+  PLATS = arena.plats;
+  ORBS = arena.orbs;
+  HILL = arena.hill;
+  if (typeof HOOPS !== 'undefined') HOOPS[1].x = BW - 2.6;
+}
 
 let W = 800, H = 600, dpr = 1;
 let fighters = [], mobs = [], bosses = [], projs = [], zones = [], marks = [], fx = [], nums = [], sums = [];
@@ -994,9 +1062,24 @@ function CYy(e) { return e.y + e.h * 0.45; }
 function distC(a, b) { return Math.hypot(CXx(a) - CXx(b), CYy(a) - CYy(b)); }
 function bodies() { return [...fighters, ...mobs, ...bosses, ...sums]; }
 function enemiesOf(e) { return bodies().filter(o => o !== e && !o.dead && o.team !== e.team); }
+function sightRange(e) { return e && e.blindT > 0 ? 2 : 7; }
 function nearestEnemy(e) {
   let b = null, bd = 1e9;
   for (const o of enemiesOf(e)) { if (o.veilT > 0) continue; const d = distC(e, o); if (d < bd) { bd = d; b = o; } }
+  return b;
+}
+function nearestSensed(e) {
+  let b = null, bd = sightRange(e);
+  for (const o of enemiesOf(e)) {
+    if (o.veilT > 0) continue;
+    const d = distC(e, o);
+    if (d <= bd) { bd = d; b = o; }
+  }
+  return b;
+}
+function nearestFoe(e) {
+  let b = null, bd = 1e9;
+  for (const o of enemiesOf(e)) { const d = distC(e, o); if (d < bd) { bd = d; b = o; } }
   return b;
 }
 function nearestTo(x, y, team) {
@@ -2397,10 +2480,25 @@ function considerDrop(e, inp, goalX, goalY) {
   const near = Math.abs(goalX - CXx(e)) < 3.4;
   if (under || near) inp.drop = true;
 }
+function rushFoe(e, inp, t) {
+  const dx = CXx(t) - CXx(e), dy = CYy(t) - CYy(e), dist = Math.hypot(dx, dy) || 1;
+  if (dx > 0.35) inp.right = true;
+  else if (dx < -0.35) inp.left = true;
+  inp.aimX = CXx(t); inp.aimY = CYy(t);
+  if ((t.y > e.y + 1.35 || (e.wall && dist < 6)) && e.jumpCd <= 0 && (e.onGround || e.jumps < 2)) {
+    inp.jump = true; e.jumpCd = 0.42;
+  }
+  considerDrop(e, inp, CXx(t), t.y);
+}
 function aiInp(e) {
   const inp = {left:false, right:false, jump:false, lmb:false, rmb:false, aimX:e.x + e.facing * 3, aimY:e.y + 1};
-  const t = nearestEnemy(e);
-  if (!t) { aiCastRoll(e, inp); return finalizeInp(e, inp); }
+  const t = nearestSensed(e);
+  if (!t) {
+    const foe = nearestFoe(e);
+    if (foe) rushFoe(e, inp, foe);
+    aiCastRoll(e, inp);
+    return finalizeInp(e, inp);
+  }
   const dx = CXx(t) - CXx(e), dy = CYy(t) - CYy(e), dist = Math.hypot(dx, dy) || 1;
   inp.aimX = CXx(t); inp.aimY = CYy(t);
   const toward = () => { if (dx > 0.35) inp.right = true; else if (dx < -0.35) inp.left = true; };
@@ -2985,9 +3083,10 @@ function teamSpawnX(team, index, count) {
   const row = team === 0 ? left : right;
   return row[index] != null ? row[index] : row[row.length - 1];
 }
-function startTeam(players) {
+function startTeam(players, mode) {
   resetWorld();
   const list = (players || []).filter(p => p && p.id);
+  useMap(mode || 'duel', list.length);
   const placed = list.map((p, i) => ({p, slot: Number.isInteger(p.slot) ? p.slot : i}));
   placed.sort((a, b) => a.slot - b.slot);
   const span = Math.max(placed.length, placed.reduce((m, r) => Math.max(m, r.slot + 1), 0));
@@ -3022,7 +3121,7 @@ function startTeam(players) {
   S.screen = 'battle'; S.pause = false; nameEl.blur();
 }
 function rollChar() { return CHARS[Math.floor(Math.random() * CHARS.length)].id; }
-function startAiTeam(size, me) {
+function startAiTeam(size, me, mode) {
   const half = size / 2;
   const players = [];
   for (let i = 0; i < half; i++) {
@@ -3038,12 +3137,13 @@ function startAiTeam(size, me) {
     players.push({id:'foe' + i, name:charOf(foe).name, char:foe});
   }
   net.role = null;
-  startTeam(players);
+  startTeam(players, mode);
 }
 const HOOPS = [
   {x:2.6, y:5.5, team:1, side:-1},
   {x:BW - 2.6, y:5.5, team:0, side:1}
 ];
+useMap('duel', 2);
 const RIM_HALF = 1.15, BALL_R = 0.22;
 function initObjective(kind) {
   game.mode = kind;
@@ -3075,7 +3175,7 @@ function objKind(mode) {
   return mode === 'gem' || mode === 'ball' || mode === 'hill';
 }
 function startObjective(kind, me) {
-  startAiTeam(6, me);
+  startAiTeam(6, me, kind);
   initObjective(kind);
 }
 function dropGems(t) {
@@ -3093,6 +3193,7 @@ function dropGems(t) {
 }
 function startBoss(char, which) {
   resetWorld();
+  useMap('boss', 3);
   const pool = CHARS.map(c => c.id).filter(id => id !== char);
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -3705,6 +3806,7 @@ function updateBall(dt) {
 }
 function startDuel(c1, c2, opt = {}) {
   resetWorld();
+  useMap('duel', 2);
   const p1 = makeFighter(c1, 6, 0, opt.name1 || myName());
   const p2 = makeFighter(c2, BW - 8, 1, opt.name2 || (opt.ai === false ? '2P' : 'AI'));
   p2.ai = !!opt.ai;
@@ -3727,6 +3829,7 @@ function startDuel(c1, c2, opt = {}) {
 }
 function startRaid(char, which, stage, asBoss, opt = {}) {
   resetWorld();
+  useMap('raid', 1);
   const p1 = makeFighter(char, 7, 0, opt.name1 || myName());
   p1.gadLv = acct.rise[char] || 0;
   const rb = myBuff(char);
@@ -3931,7 +4034,9 @@ function drawWorld(cam) {
   ctx.fillStyle = '#14171d';
   ctx.fillRect(0, backTop.y, W, Math.max(0, backBot.y - backTop.y));
   ctx.fillStyle = '#101318';
-  for (const bx of [4, 12, 23, 34, 42]) {
+  const colN = Math.max(5, Math.round(BW / 12));
+  for (let i = 0; i < colN; i++) {
+    const bx = 4 + i * (BW - 8) / Math.max(1, colN - 1);
     const a = w2s(bx, 10.4, cam);
     const b = w2s(bx, 1, cam);
     ctx.fillRect(a.x, a.y, cam.z * 0.55, b.y - a.y);
@@ -4384,7 +4489,7 @@ function drawVision(cam) {
   f.globalCompositeOperation = 'destination-out';
   for (const actor of lights) {
     const p = w2s(CXx(actor), actor.y + actor.h * 0.45, cam);
-    const rad = ((actor.blindT > 0) ? 2 : 7) * cam.z;
+    const rad = sightRange(actor) * cam.z;
     const g = f.createRadialGradient(p.x, p.y, rad * 0.78, p.x, p.y, rad);
     g.addColorStop(0, 'rgba(0,0,0,1)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -5232,7 +5337,7 @@ function renderBattle() {
         button(x, y, 220, 40, '다시', () => {
           const s = game.setup;
           if (s && s.type === 'team') {
-            startTeam(s.players);
+            startTeam(s.players, s.mode);
             if (s.mode === 'gem' || s.mode === 'ball' || s.mode === 'hill') initObjective(s.mode);
           } else startDuel(s.c1, s.c2, s.opt);
         });
@@ -6030,7 +6135,7 @@ function beginOnlineGame(room) {
   net.playId = room.playId || net.playId || 0;
   net.role = net.role || 'host';
   const list = orderedPlayers(room);
-  startTeam(list);
+  startTeam(list, room.mode);
   if (objKind(room.mode)) initObjective(room.mode);
   net.playing = true;
   net.remote = null;
