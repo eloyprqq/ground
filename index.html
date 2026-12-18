@@ -3505,7 +3505,7 @@ function throwBall(e) {
     tx = e.aimX == null ? ox + e.facing * 8 : e.aimX;
     ty = e.aimY == null ? oy + 4 : e.aimY;
     const mine = HOOPS.find(h => h.team === e.team);
-    if (mine && Math.hypot(tx - mine.x, ty - mine.y) < 2.8) { tx = mine.x; ty = mine.y; }
+    if (!driven && mine && Math.hypot(tx - mine.x, ty - mine.y) < 2.8) { tx = mine.x; ty = mine.y; }
   }
   e._pass = null;
   b.shot = shot;
