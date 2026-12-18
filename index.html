@@ -268,12 +268,7 @@ const HYPER_TEXT = {
 };
 
 const BW = 66.4, BH = 14;
-const SOLIDS = [
-  {x:11.2, y:1, w:1.45, h:3.2},
-  {x:22.9, y:1, w:1.45, h:3.2},
-  {x:42.3, y:1, w:1.45, h:3.2},
-  {x:53.75, y:1, w:1.45, h:3.2}
-];
+const SOLIDS = [];
 const PLATS = [
   {x:1.4, y:2.85, w:8.4},
   {x:3.4, y:5.65, w:6.0},
@@ -2326,7 +2321,7 @@ function humanInp(e, who, cam) {
   const inp = {left:false, right:false, jump:false, lmb:false, rmb:false, gad:false, aimX:e.x + 2, aimY:e.y + 1};
   if (who === 'p1') {
     inp.left = !!(keys.KeyA || keys.ArrowLeft); inp.right = !!(keys.KeyD || keys.ArrowRight); inp.jump = !!(keys.Space || keys.ArrowUp);
-    inp.lmb = mouse.l; inp.rmb = mouse.r; inp.gad = !!keys.KeyQ; inp.drop = !!keys.KeyG;
+    inp.lmb = mouse.l; inp.rmb = mouse.r; inp.gad = !!keys.KeyQ; inp.drop = !!keys.KeyS;
     inp.chg = !!keys.KeyE; inp.hyper = !!(keys.ShiftLeft || keys.ShiftRight);
     const w = s2w(mouse.x, mouse.y, cam);
     inp.aimX = w.x; inp.aimY = w.y;
@@ -5463,7 +5458,7 @@ function frameMenu() {
     const blocks = [
       ['조작', [
         ['이동', 'A  D. 위아래 키는 없음'],
-        ['하강', 'G. 밟고 있는 발판 아래로'],
+        ['하강', 'S. 밟고 있는 발판 아래로'],
         ['점프', 'Space. 한 번 더 누르면 두 번'],
         ['기술', '마우스 방향. 좌클릭, 우클릭'],
         ['벽차기', '차져만. 벽을 보고 방향키와 Space'],
@@ -6339,7 +6334,7 @@ function pumpInput() {
   const w = s2w(mouse.x, mouse.y, cam);
   const body = {
     left:!!(keys.KeyA || keys.ArrowLeft), right:!!(keys.KeyD || keys.ArrowRight),
-    jump:!!(keys.Space || keys.ArrowUp), lmb:mouse.l, rmb:mouse.r, throw:!!keys.KeyF, drop:!!keys.KeyG,
+    jump:!!(keys.Space || keys.ArrowUp), lmb:mouse.l, rmb:mouse.r, throw:!!keys.KeyF, drop:!!keys.KeyS,
     id:myId, tapL:netTap.l, tapR:netTap.r, tapJ:netTap.j, tapF:netTap.f, tapQ:netTap.q, tapE:netTap.e, tapH:netTap.h, seq:++net.outSeq,
     aimX:+w.x.toFixed(2), aimY:+w.y.toFixed(2), ts:Date.now(),
     x:+me.x.toFixed(2), y:+me.y.toFixed(2), vx:+(me.vx || 0).toFixed(2), vy:+(me.vy || 0).toFixed(2), g:me.onGround ? 1 : 0
@@ -6703,7 +6698,7 @@ function loop(now) {
   }
   if (net.role === 'guest' && S.screen === 'battle' && net.code) {
     net.inSend = (net.inSend || 0) + dt;
-    const sig = (keys.KeyA || keys.ArrowLeft ? 'L' : '') + (keys.KeyD || keys.ArrowRight ? 'R' : '') + (keys.Space || keys.ArrowUp ? 'J' : '') + (mouse.l ? 'M' : '') + (mouse.r ? 'N' : '') + (keys.KeyF ? 'F' : '') + (keys.KeyQ ? 'Q' : '') + (keys.KeyE ? 'E' : '') + (keys.ShiftLeft || keys.ShiftRight ? 'S' : '') + (keys.KeyG ? 'G' : '');
+    const sig = (keys.KeyA || keys.ArrowLeft ? 'L' : '') + (keys.KeyD || keys.ArrowRight ? 'R' : '') + (keys.Space || keys.ArrowUp ? 'J' : '') + (mouse.l ? 'M' : '') + (mouse.r ? 'N' : '') + (keys.KeyF ? 'F' : '') + (keys.KeyQ ? 'Q' : '') + (keys.KeyE ? 'E' : '') + (keys.ShiftLeft || keys.ShiftRight ? 'S' : '') + (keys.KeyS ? 'Z' : '');
     if (net.inSend > 0.02 || sig !== net.inSig) {
       net.inSend = 0;
       net.inSig = sig;
