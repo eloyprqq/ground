@@ -3585,15 +3585,16 @@ function throwBall(e) {
   const b = game.ball;
   if (!b || b.holder !== e || e.dead) return;
   const ox = CXx(e), oy = e.y + e.h * 0.65;
+  const owner = e.mindBy && byId(e.mindBy);
+  const driven = !!(owner && !owner.dead && owner.mindT > 0);
   b.holder = null;
-  b.side = e.team;
-  b.by = e;
+  b.side = driven ? owner.team : e.team;
+  b.by = driven ? owner : e;
   b.x = ox;
   b.y = oy;
   b.lock = 0.28;
   e.throwCd = 0.75;
   let tx, ty, shot = 1;
-  const driven = !!(e.mindBy && byId(e.mindBy));
   const pass = !driven && e.ai && e._pass && !e._pass.dead && e._pass.team === e.team;
   if (pass) {
     tx = CXx(e._pass);
@@ -3605,7 +3606,7 @@ function throwBall(e) {
   } else {
     tx = e.aimX == null ? ox + e.facing * 8 : e.aimX;
     ty = e.aimY == null ? oy + 4 : e.aimY;
-    const mine = HOOPS.find(h => h.team === e.team);
+    const mine = HOOPS.find(h => h.team === b.side);
     if (!driven && mine && Math.hypot(tx - mine.x, ty - mine.y) < 2.8) { tx = mine.x; ty = mine.y; }
   }
   e._pass = null;
@@ -3857,43 +3858,7 @@ function startRaid(char, which, stage, asBoss, opt = {}) {
   S.screen = 'battle'; S.pause = false; nameEl.blur();
 }
 
-function separateFighters() {
-  const live = fighters.filter(f => !f.dead);
-  const fits = (e, x, y) => x >= 0 && x + e.w <= BW && !inSolid(x, y, e.w, e.h);
-  for (let pass = 0; pass < 3; pass++) {
-    for (let i = 0; i < live.length; i++) {
-      for (let j = i + 1; j < live.length; j++) {
-        const a = live[i], b = live[j];
-        const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-        const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-        if (ox <= 0 || oy <= 0) continue;
-        if (ox < oy) {
-          const push = ox + 0.001;
-          const aLeft = a.x + a.w * 0.5 <= b.x + b.w * 0.5;
-          const left = aLeft ? a : b, right = aLeft ? b : a;
-          const half = push / 2;
-          if (fits(left, left.x - half, left.y)) left.x -= half;
-          if (fits(right, right.x + half, right.y)) right.x += half;
-          if (left.x + left.w > right.x) {
-            if (fits(right, left.x + left.w, right.y)) right.x = left.x + left.w;
-            else if (fits(left, right.x - left.w, left.y)) left.x = right.x - left.w;
-          }
-          if (left.vx > 0) left.vx = 0;
-          if (right.vx < 0) right.vx = 0;
-          if (left.dashT > 0 && (left.dashVx || 0) > 0) left.dashT = 0;
-          if (right.dashT > 0 && (right.dashVx || 0) < 0) right.dashT = 0;
-        } else {
-          const low = a.y <= b.y ? a : b;
-          const high = low === a ? b : a;
-          const ny = low.y + low.h;
-          if (fits(high, high.x, ny)) high.y = ny;
-          if (high.vy < 0) { high.vy = 0; high.onGround = true; high.jumps = 0; }
-          if (low.vy > 0) low.vy = 0;
-        }
-      }
-    }
-  }
-}
+function separateFighters() {}
 function adoptGuestPos(e) {
   if (!remoteControls(e)) return;
   const r = net.remotes[e.owner];
