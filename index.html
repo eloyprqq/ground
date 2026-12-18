@@ -3492,12 +3492,13 @@ function throwBall(e) {
   b.lock = 0.28;
   e.throwCd = 0.75;
   let tx, ty, shot = 1;
-  const pass = e.ai && e._pass && !e._pass.dead && e._pass.team === e.team;
+  const driven = !!(e.mindBy && byId(e.mindBy));
+  const pass = !driven && e.ai && e._pass && !e._pass.dead && e._pass.team === e.team;
   if (pass) {
     tx = CXx(e._pass);
     ty = e._pass.y + e._pass.h * 0.7;
     shot = 0;
-  } else if (e.ai) {
+  } else if (e.ai && !driven) {
     const hoop = HOOPS.find(h => h.team === e.team) || HOOPS[0];
     tx = hoop.x; ty = hoop.y;
   } else {
@@ -3511,7 +3512,8 @@ function throwBall(e) {
   const lob = lobTo(ox, oy, tx, ty);
   b.vx = lob.vx;
   b.vy = lob.vy;
-  if (!e.ai && (!net.role || e.owner === myId)) sfx('throw');
+  const who = driven ? byId(e.mindBy) : e;
+  if (who && !who.ai && (!net.role || who.owner === myId)) sfx('throw');
 }
 function onHill(f) {
   if (!f || f.dead || !f.onGround) return false;
